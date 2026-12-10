@@ -464,6 +464,75 @@ test "golden influence {name}" {{
     return len(body)
 
 
+# ---------------------------------------------------------------- 2SLS
+def iv_datasets():
+    rng = np.random.default_rng(20261214)
+    out = {}
+    for name, n, strength, n_inst in [("iv500", 500, 0.6, 2), ("iv_just300", 300, 0.8, 1), ("iv_weak200", 200, 0.08, 2)]:
+        z = rng.normal(size=(n, n_inst)).round(4)
+        w = rng.normal(size=n).round(4)
+        u = rng.normal(size=n)
+        x = (strength * z.sum(axis=1) + 0.5 * u + 0.3 * w + rng.normal(size=n)).round(4)
+        y = (1.0 + 2.0 * x + 0.5 * w + u).round(4)
+        cols = {"y": y, "x": x, "w": w}
+        for j in range(n_inst):
+            cols[f"z{j + 1}"] = z[:, j]
+        out[name] = dict(cols=cols, y="y", x=["w"], endog=["x"],
+                         inst=[f"z{j + 1}" for j in range(n_inst)], intercept=True)
+    return out
+
+
+def gen_iv():
+    import warnings
+    import statsmodels.api as sm
+    from statsmodels.sandbox.regression.gmm import IV2SLS
+
+    body = []
+    payload = {}
+    for name, ds in iv_datasets().items():
+        body.append(frame_code(name, ds))
+        c = ds["cols"]
+        X = sm.add_constant(np.column_stack([c[v] for v in ds["x"] + ds["endog"]]))
+        Z = sm.add_constant(np.column_stack([c[v] for v in ds["x"] + ds["inst"]]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            r = IV2SLS(c["y"], X, Z).fit()
+        fs = sm.OLS(c["x"], Z).fit()
+        k_ex = len(ds["inst"])
+        R = np.zeros((k_ex, Z.shape[1]))
+        for j in range(k_ex):
+            R[j, Z.shape[1] - k_ex + j] = 1.0
+        ft = fs.f_test(R)
+        vals = dict(params=list(r.params), bse=list(r.bse), tvalues=list(r.tvalues), pvalues=list(r.pvalues),
+                    rsquared=float(r.rsquared), ssr=float(r.ssr), fs_rsquared=float(fs.rsquared),
+                    fs_f=float(np.squeeze(ft.fvalue)), fs_p=float(np.squeeze(ft.pvalue)))
+        payload[name] = vals
+        body.append(f"""
+///|
+test "golden iv {name}" {{
+  let (m, _) = @regdiag.Iv2sls::from_frame(
+    data_{name}(),
+    "{ds['y']}",
+    exog={mbt_strings(ds['x'])},
+    endog={mbt_strings(ds['endog'])},
+    instruments={mbt_strings(ds['inst'])},
+  )
+  check_vec("params", m.params, {mbt_floats(r.params)})
+  check_vec("bse", m.bse(), {mbt_floats(r.bse)})
+  check_vec("tvalues", m.tvalues(), {mbt_floats(r.tvalues)})
+  check_vec("pvalues", m.pvalues(), {mbt_floats(r.pvalues)})
+  check_vec("rsquared", [m.rsquared(), m.ssr], [{mbt_float(r.rsquared)}, {mbt_float(r.ssr)}])
+  let fs = m.first_stage[0]
+  check_vec("first stage", [fs.rsquared, fs.fvalue, fs.f_pvalue], [{mbt_float(fs.rsquared)}, {mbt_float(np.squeeze(ft.fvalue))}, {mbt_float(np.squeeze(ft.pvalue))}])
+}}
+""")
+    write_json("iv", "iv", payload)
+    path = ROOT / "iv_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return len(payload)
+
+
 def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
@@ -471,6 +540,7 @@ def main():
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")
     print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
+    print(f"{gen_iv()} 2SLS golden test(s)")
 
 
 if __name__ == "__main__":

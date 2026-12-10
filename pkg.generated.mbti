@@ -36,6 +36,15 @@ pub(all) enum CovType {
 pub fn CovType::label(Self) -> String
 pub fn CovType::uses_t(Self) -> Bool
 
+pub struct FirstStage {
+  variable : String
+  rsquared : Double
+  fvalue : Double
+  f_pvalue : Double
+  df_num : Double
+  df_den : Double
+}
+
 pub struct GqTest {
   fvalue : Double
   pvalue : Double
@@ -54,6 +63,29 @@ pub struct Influence {
   dffits : FixedArray[Double]
   dfbetas : Array[FixedArray[Double]]
 }
+
+pub struct Iv2sls {
+  names : Array[String]
+  nobs : Int32
+  k : Int32
+  has_intercept : Bool
+  params : FixedArray[Double]
+  resid : FixedArray[Double]
+  ssr : Double
+  centered_tss : Double
+  uncentered_tss : Double
+  normalized_cov : @linalg.Mat
+  first_stage : Array[FirstStage]
+}
+pub fn Iv2sls::bse(Self) -> FixedArray[Double]
+pub fn Iv2sls::df_model(Self) -> Double
+pub fn Iv2sls::df_resid(Self) -> Double
+pub fn Iv2sls::fit(FixedArray[Double], @linalg.Mat, @linalg.Mat, Array[String], endog~ : Array[Int32], excluded~ : Array[Int32]) -> Self raise RegError
+pub fn Iv2sls::from_frame(@data.DataFrame, String, exog~ : Array[String], endog~ : Array[String], instruments~ : Array[String], intercept? : Bool) -> (Self, @data.CompleteCases) raise
+pub fn Iv2sls::pvalues(Self) -> FixedArray[Double]
+pub fn Iv2sls::rsquared(Self) -> Double
+pub fn Iv2sls::scale(Self) -> Double
+pub fn Iv2sls::tvalues(Self) -> FixedArray[Double]
 
 pub struct JarqueBera {
   statistic : Double
