@@ -1,0 +1,5 @@
+// import {
+//   "Quietcatalpa/regdiag" @lib,
+// }
+
+pkgtype(kind: "executable")
