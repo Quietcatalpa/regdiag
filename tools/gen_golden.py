@@ -395,12 +395,82 @@ test "golden autocorrelation {name} breusch-godfrey nlags={nlags}" {{
     return len(body)
 
 
+# ---------------------------------------------------------------- collinearity, normality, influence
+def gen_infl():
+    import warnings
+    from statsmodels.stats.outliers_influence import OLSInfluence, variance_inflation_factor
+    from statsmodels.stats.stattools import jarque_bera
+
+    ds_all = datasets()
+    body = []
+    payload = {}
+    head = lambda name, ds: f"""  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})"""
+    for name in ["small20", "wage1000", "single30", "missing40", "ar1_100"]:
+        ds = ds_all[name]
+        res, _ = sm_fit(ds)
+        X = res.model.exog
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            vif = [variance_inflation_factor(X, j) for j in range(X.shape[1])]
+        payload[f"{name}_vif"] = vif
+        body.append(f"""
+///|
+test "golden collinearity {name} vif" {{
+{head(name, ds)}
+  check_vec("vif", m.vif(), {mbt_floats(vif)})
+}}
+""")
+    for name, ds in ds_all.items():
+        res, _ = sm_fit(ds)
+        jb = [float(v) for v in jarque_bera(res.resid)]
+        payload[f"{name}_jb"] = jb
+        body.append(f"""
+///|
+test "golden normality {name} jarque-bera" {{
+{head(name, ds)}
+  let jb = m.jarque_bera()
+  check_vec("jb", [jb.statistic, jb.pvalue, jb.skew, jb.kurtosis], {mbt_floats(jb)})
+}}
+""")
+    for name in ["small20", "single30", "missing40", "ar1_100"]:
+        ds = ds_all[name]
+        res, _ = sm_fit(ds)
+        inf = OLSInfluence(res)
+        cd, cp = inf.cooks_distance
+        dffits = inf.dffits[0]
+        dfb = np.asarray(inf.dfbetas)
+        payload[f"{name}_influence"] = dict(
+            leverage=list(inf.hat_matrix_diag), internal=list(inf.resid_studentized_internal),
+            external=list(inf.resid_studentized_external), cooks=list(cd), cooks_p=list(cp),
+            dffits=list(dffits), dfbetas=dfb.tolist())
+        body.append(f"""
+///|
+test "golden influence {name}" {{
+{head(name, ds)}
+  let inf = m.influence()
+  check_vec("leverage", inf.leverage, {mbt_floats(inf.hat_matrix_diag)})
+  check_vec("internal", inf.student_internal, {mbt_floats(inf.resid_studentized_internal)})
+  check_vec("external", inf.student_external, {mbt_floats(inf.resid_studentized_external)})
+  check_vec("cooks_d", inf.cooks_d, {mbt_floats(cd)})
+  check_vec("cooks_pvalue", inf.cooks_pvalue, {mbt_floats(cp)})
+  check_vec("dffits", inf.dffits, {mbt_floats(dffits)})
+  check_dfbetas(inf.dfbetas, {mbt_floats(dfb.ravel())})
+}}
+""")
+    write_json("influence", "influence", payload)
+    path = ROOT / "influence_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return len(body)
+
+
 def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")
+    print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
 
 
 if __name__ == "__main__":

@@ -45,6 +45,23 @@ pub struct GqTest {
   alternative : Alternative
 }
 
+pub struct Influence {
+  leverage : FixedArray[Double]
+  student_internal : FixedArray[Double]
+  student_external : FixedArray[Double]
+  cooks_d : FixedArray[Double]
+  cooks_pvalue : FixedArray[Double]
+  dffits : FixedArray[Double]
+  dfbetas : Array[FixedArray[Double]]
+}
+
+pub struct JarqueBera {
+  statistic : Double
+  pvalue : Double
+  skew : Double
+  kurtosis : Double
+}
+
 pub struct LmTest {
   lm : Double
   lm_pvalue : Double
@@ -87,6 +104,8 @@ pub fn Ols::fit(FixedArray[Double], @linalg.Mat, Array[String]) -> Self raise Re
 pub fn Ols::from_frame(@data.DataFrame, String, Array[String], intercept? : Bool) -> (Self, @data.CompleteCases) raise
 pub fn Ols::fvalue(Self, CovType) -> Double
 pub fn Ols::goldfeld_quandt(Self, sort_by? : Int32, split? : Int32, drop? : Int32, alternative? : Alternative) -> GqTest raise RegError
+pub fn Ols::influence(Self) -> Influence
+pub fn Ols::jarque_bera(Self) -> JarqueBera
 pub fn Ols::k_constant(Self) -> Int32
 pub fn Ols::llf(Self) -> Double
 pub fn Ols::pvalues(Self, CovType) -> FixedArray[Double]
@@ -94,6 +113,7 @@ pub fn Ols::rsquared(Self) -> Double
 pub fn Ols::rsquared_adj(Self) -> Double
 pub fn Ols::scale(Self) -> Double
 pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
+pub fn Ols::vif(Self) -> FixedArray[Double]
 pub fn Ols::wald_f(Self, Array[Int32], CovType) -> (Double, Double)
 pub fn Ols::white(Self) -> LmTest
 

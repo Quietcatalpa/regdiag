@@ -104,3 +104,18 @@ fn check_coefs(
 fn check_lm(t : @regdiag.LmTest, want : FixedArray[Double]) -> Unit raise Error {
   check_vec("lm test", [t.lm, t.lm_pvalue, t.fvalue, t.f_pvalue], want)
 }
+
+///|
+/// DFBETAS row by row against statsmodels' (n x k) matrix, flattened.
+fn check_dfbetas(
+  got : Array[FixedArray[Double]],
+  want : FixedArray[Double],
+) -> Unit raise Error {
+  let flat : Array[Double] = []
+  for row in got {
+    for v in row {
+      flat.push(v)
+    }
+  }
+  check_vec("dfbetas", FixedArray::from_array(flat), want)
+}
