@@ -14,7 +14,8 @@
 //   P(Q < 0) = 1/2 - 1/pi * int_0^inf sin(theta(u)) / (u rho(u)) du,
 //   theta(u) = 1/2 sum atan(l_i u),  rho(u) = prod (1 + l_i^2 u^2)^(1/4),
 //
-// integrated adaptively, and c is found by bisection. The results reproduce
+// integrated with adaptive Gauss-Kronrod (G7-K15) quadrature, and c is found by the Illinois variant of regula
+// falsi. The results reproduce
 // the published 5% tables (Savin and White 1977) to the digits printed.
 
 ///|
@@ -40,32 +41,65 @@ fn imhof_integrand(lam : FixedArray[Double], u : Double) -> Double {
 }
 
 ///|
-/// Adaptive Simpson on [a, b] with the integrand mapped from t to
-/// u = t / (1 - t).
-fn simpson_adaptive(
+/// Gauss-Kronrod 15-point nodes and weights on [-1, 1] (QUADPACK qk15):
+/// nodes `xgk[0..7]` (positive half, the last one is 0), Kronrod weights
+/// `wgk`, and the 7-point Gauss weights `wg` for nodes xgk[1], xgk[3],
+/// xgk[5] and 0.
+let xgk : FixedArray[Double] = [
+  0.991455371120812639206854697526329, 0.949107912342758524526189684047851, 0.864864423359769072789712788640926,
+  0.741531185599394439863864773280788, 0.586087235467691130294144845693013, 0.405845151377397166906606412076961,
+  0.207784955007898467600689403773245, 0.0,
+]
+
+///|
+let wgk : FixedArray[Double] = [
+  0.022935322010529224963732008058970, 0.063092092629978553290700663189204, 0.104790010322250183839876322541518,
+  0.140653259715525918745189590510238, 0.169004726639267902826583426598550, 0.190350578064785409913256402421014,
+  0.204432940075298892414161999234649, 0.209482141084727828012999174891714,
+]
+
+///|
+let wg : FixedArray[Double] = [
+  0.129484966168869693270611432679082, 0.279705391489276667901467771423780, 0.381830050505118944950369775488975,
+  0.417959183673469387755102040816327,
+]
+
+///|
+/// `(Kronrod estimate, |Kronrod - Gauss|)` of the integral of g over [a, b].
+fn gk15(g : (Double) -> Double, a : Double, b : Double) -> (Double, Double) {
+  let c = 0.5 * (a + b)
+  let h = 0.5 * (b - a)
+  let fc = g(c)
+  let mut resk = fc * wgk[7]
+  let mut resg = fc * wg[3]
+  for j in 0..<7 {
+    let dx = h * xgk[j]
+    let f1 = g(c - dx)
+    let f2 = g(c + dx)
+    resk = resk + wgk[j] * (f1 + f2)
+    if j % 2 == 1 {
+      resg = resg + wg[j / 2] * (f1 + f2)
+    }
+  }
+  (resk * h, ((resk - resg) * h).abs())
+}
+
+///|
+/// Adaptive Gauss-Kronrod integration to an absolute tolerance.
+fn integrate_adaptive(
   g : (Double) -> Double,
   a : Double,
   b : Double,
-  fa : Double,
-  fm : Double,
-  fb : Double,
-  whole : Double,
   tol : Double,
   depth : Int32,
 ) -> Double {
-  let m = 0.5 * (a + b)
-  let lm = 0.5 * (a + m)
-  let rm = 0.5 * (m + b)
-  let flm = g(lm)
-  let frm = g(rm)
-  let left = (m - a) / 6.0 * (fa + 4.0 * flm + fm)
-  let right = (b - m) / 6.0 * (fm + 4.0 * frm + fb)
-  let diff = left + right - whole
-  if depth <= 0 || diff.abs() <= 15.0 * tol {
-    left + right + diff / 15.0
+  let (val, err) = gk15(g, a, b)
+  if err <= tol || depth <= 0 {
+    val
   } else {
-    simpson_adaptive(g, a, m, fa, flm, fm, left, 0.5 * tol, depth - 1) +
-    simpson_adaptive(g, m, b, fm, frm, fb, right, 0.5 * tol, depth - 1)
+    let m = 0.5 * (a + b)
+    integrate_adaptive(g, a, m, 0.5 * tol, depth - 1) +
+    integrate_adaptive(g, m, b, 0.5 * tol, depth - 1)
   }
 }
 
@@ -80,13 +114,7 @@ pub fn quadratic_form_negative_prob(lam : FixedArray[Double]) -> Double {
       imhof_integrand(lam, u) / ((1.0 - t) * (1.0 - t))
     }
   }
-  let a = 0.0
-  let b = 1.0
-  let fa = g(a)
-  let fm = g(0.5)
-  let fb = g(b)
-  let whole = (b - a) / 6.0 * (fa + 4.0 * fm + fb)
-  let integral = simpson_adaptive(g, a, b, fa, fm, fb, whole, 1.0e-12, 40)
+  let integral = integrate_adaptive(g, 0.0, 1.0, 1.0e-12, 50)
   0.5 - integral / pi_dw
 }
 
@@ -105,15 +133,38 @@ fn dw_critical(w : FixedArray[Double], alpha : Double) -> Double {
     }
   }
   let shifted = FixedArray::make(w.length(), 0.0)
-  for _it in 0..<60 {
-    let mid = 0.5 * (lo + hi)
+  // f(c) = P(sum (w_i - c) X_i < 0) - alpha increases from -alpha at the
+  // smallest weight to 1 - alpha at the largest. Regula falsi with the
+  // Illinois modification keeps the bracket and converges superlinearly.
+  let f = (c : Double) => {
     for i in 0..<w.length() {
-      shifted[i] = w[i] - mid
+      shifted[i] = w[i] - c
     }
-    if quadratic_form_negative_prob(shifted) < alpha {
-      lo = mid
+    quadratic_form_negative_prob(shifted) - alpha
+  }
+  let mut flo = -alpha
+  let mut fhi = 1.0 - alpha
+  let mut side = 0
+  for _it in 0..<100 {
+    let c = (lo * fhi - hi * flo) / (fhi - flo)
+    let fc = f(c)
+    if fc.abs() < 1.0e-14 || hi - lo < 1.0e-13 {
+      return c
+    }
+    if fc < 0.0 {
+      lo = c
+      flo = fc
+      if side == -1 {
+        fhi = 0.5 * fhi
+      }
+      side = -1
     } else {
-      hi = mid
+      hi = c
+      fhi = fc
+      if side == 1 {
+        flo = 0.5 * flo
+      }
+      side = 1
     }
   }
   0.5 * (lo + hi)
