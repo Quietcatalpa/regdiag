@@ -1,5 +1,7 @@
-// import {
-//   "Quietcatalpa/regdiag" @lib,
-// }
+import {
+  "Quietcatalpa/regdiag/cli",
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+}
 
 pkgtype(kind: "executable")

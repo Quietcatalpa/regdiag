@@ -1,0 +1,178 @@
+// Command-line front end. `run` takes the arguments and a file reader and
+// returns the text to print, so it is tested without a file system.
+
+///|
+pub(all) suberror CliError {
+  Usage(String)
+}
+
+///|
+pub let usage : String =
+  #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
+  #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+  #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
+  #|
+  #|Fits OLS (or 2SLS when --endog and --instruments are given) and prints an
+  #|EViews-style table, the regression diagnostics and their conclusions.
+  #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
+  #|missing value in any model variable are dropped and reported.
+
+///|
+fn list(s : String) -> Array[String] {
+  s
+  .split(",")
+  .map(v => v.trim().to_owned())
+  .filter(v => v.length() > 0)
+  .collect()
+}
+
+///|
+fn iv_summary(m : @regdiag.Iv2sls, y : String, note : String) -> String {
+  let b = StringBuilder()
+  b.write_string("Dependent Variable: \{y}\nMethod: Two-Stage Least Squares\n")
+  b.write_string("Included observations: \{m.nobs}\n")
+  if note != "" {
+    b.write_string("Missing values: \{note}\n")
+  }
+  b.write_string(
+    "\nVariable           Coefficient    Std. Error   t-Statistic     Prob.\n",
+  )
+  let se = m.bse()
+  let t = m.tvalues()
+  let p = m.pvalues()
+  for j in 0..<m.k {
+    let name = m.names[j]
+    let pad = if name.length() < 16 {
+      " ".repeat(16 - name.length())
+    } else {
+      ""
+    }
+    let col = (s : String, w : Int32) => {
+      if s.length() < w {
+        " ".repeat(w - s.length()) + s
+      } else {
+        s
+      }
+    }
+    b.write_string(
+      name +
+      pad +
+      col(@regdiag.fmt_fixed(m.params[j], 6), 14) +
+      col(@regdiag.fmt_fixed(se[j], 6), 14) +
+      col(@regdiag.fmt_fixed(t[j], 6), 14) +
+      col(@regdiag.fmt_fixed(p[j], 4), 10) +
+      "\n",
+    )
+  }
+  b.write_string(
+    "\nR-squared (structural residuals)  \{@regdiag.fmt_fixed(m.rsquared(), 6)}\n",
+  )
+  b.write_string("\nFirst stage\n")
+  for fs in m.first_stage {
+    b.write_string(
+      "  \{fs.variable}: R-squared = \{@regdiag.fmt_fixed(fs.rsquared, 4)}, F(\{@regdiag.fmt_fixed(fs.df_num, 0)}, \{@regdiag.fmt_fixed(fs.df_den, 0)}) = \{@regdiag.fmt_fixed(fs.fvalue, 3)}, p = \{@regdiag.fmt_fixed(fs.f_pvalue, 4)}\n",
+    )
+    if fs.fvalue < 10.0 {
+      b.write_string(
+        "  - weak instruments for \{fs.variable} (F < 10): 2SLS estimates may be biased towards OLS and its tests unreliable\n",
+      )
+    }
+  }
+  b.to_string()
+}
+
+///|
+/// A readable message for errors raised while building or fitting a model.
+fn model_error(e : Error) -> String {
+  match e {
+    @data.UnknownColumn(name) => "no column named \{name}"
+    @regdiag.Collinear(name) =>
+      "\{name} is an exact linear combination of the other regressors (perfect collinearity); drop it"
+    @regdiag.TooFewObservations(nobs~, k~) =>
+      "only \{nobs} complete observations for \{k} coefficients"
+    @regdiag.Shape(msg) => msg
+    _ => "the model could not be fitted"
+  }
+}
+
+///|
+/// Runs the command; `argv` excludes the program name.
+pub fn run(
+  argv : Array[String],
+  read_file : (String) -> String raise,
+) -> String raise CliError {
+  let opts : Map[String, String] = Map([])
+  let flags : Array[String] = []
+  let mut i = 0
+  while i < argv.length() {
+    let a = argv[i]
+    if a == "--help" || a == "-h" {
+      return usage
+    }
+    if a == "--json" || a == "--no-intercept" {
+      flags.push(a)
+      i = i + 1
+      continue
+    }
+    if !a.has_prefix("--") || i + 1 >= argv.length() {
+      raise Usage("unexpected argument \"\{a}\"\n" + usage)
+    }
+    opts[a.clamped_view(start=2).to_owned()] = argv[i + 1]
+    i = i + 2
+  }
+  let need = (k : String) => {
+    match opts.get(k) {
+      Some(v) => v
+      None => raise Usage("--\{k} is required\n" + usage)
+    }
+  }
+  let path = need("data")
+  let y = need("y")
+  let xs = list(need("x"))
+  let text = read_file(path) catch { _ => raise Usage("cannot read \{path}") }
+  let df = @data.parse_csv(text) catch {
+    @data.NotNumeric(line~, column~, text~) =>
+      raise Usage(
+        "line \{line}: \"\{text}\" in column \{column} is not a number",
+      )
+    @data.RaggedRow(line~, fields~, expected~) =>
+      raise Usage("line \{line} has \{fields} fields, expected \{expected}")
+    @data.EmptyInput => raise Usage("\{path} is empty")
+    @data.DuplicateColumn(name) => raise Usage("column \{name} appears twice")
+    @data.UnterminatedQuote(line~) =>
+      raise Usage("unterminated quote starting on line \{line}")
+    @data.UnknownColumn(name) => raise Usage("no column named \{name}")
+  }
+  let intercept = !flags.contains("--no-intercept")
+  if opts.get("endog") is Some(en) {
+    let inst = list(need("instruments"))
+    let (m, cc) = @regdiag.Iv2sls::from_frame(
+      df,
+      y,
+      exog=xs,
+      endog=list(en),
+      instruments=inst,
+      intercept~,
+    ) catch {
+      e => raise Usage(model_error(e))
+    }
+    return iv_summary(m, y, cc.summary())
+  }
+  let cov = match opts.get("robust").map(s => s.to_lower()) {
+    None => @regdiag.CovType::NonRobust
+    Some("hc0") => HC0
+    Some("hc1") => HC1
+    Some("hc2") => HC2
+    Some("hc3") => HC3
+    Some(other) =>
+      raise Usage("unknown --robust \{other}; use hc0, hc1, hc2 or hc3")
+  }
+  let (m, cc) = @regdiag.Ols::from_frame(df, y, xs, intercept~) catch {
+    e => raise Usage(model_error(e))
+  }
+  if flags.contains("--json") {
+    m.to_json(cov~, y_name=y).stringify(indent=2)
+  } else {
+    m.summary(cov~, y_name=y, missing_note=cc.summary(), rows=cc.kept)
+  }
+}

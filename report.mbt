@@ -68,7 +68,11 @@ pub struct Finding {
 /// White, Durbin-Watson with exact bounds, Breusch-Godfrey, Jarque-Bera, VIF,
 /// condition number and Cook's distance. Tests that need an intercept are
 /// skipped for models without one.
-pub fn Ols::diagnose(self : Ols, cov~ : CovType = NonRobust) -> Array[Finding] {
+pub fn Ols::diagnose(
+  self : Ols,
+  cov~ : CovType = NonRobust,
+  rows? : Array[Int32],
+) -> Array[Finding] {
   let robust_note = if cov.uses_t() {
     "use robust standard errors (--robust hc3)"
   } else {
@@ -152,12 +156,19 @@ pub fn Ols::diagnose(self : Ols, cov~ : CovType = NonRobust) -> Array[Finding] {
   }
   let shown = big.length() > 8
   let listed = if shown { big[0:8].to_owned() } else { big }
-  let rows = listed.map(i => (i + 1).to_string()).join(", ")
+  let row_text = listed
+    .map(i => {
+      match rows {
+        Some(r) => (r[i] + 1).to_string()
+        None => (i + 1).to_string()
+      }
+    })
+    .join(", ")
   out.push({
     name: "Cook's distance > 4/n",
     statistic: "\{big.length()} observations" +
     (if big.length() > 0 {
-      ": \{rows}\{if shown { ", ..." } else { "" }}"
+      ": \{row_text}\{if shown { ", ..." } else { "" }}"
     } else {
       ""
     }),
@@ -176,6 +187,7 @@ pub fn Ols::summary(
   cov~ : CovType = NonRobust,
   y_name~ : String = "y",
   missing_note~ : String = "",
+  rows? : Array[Int32],
 ) -> String {
   let b = StringBuilder()
   let stat_label = if cov.uses_t() { "t-Statistic" } else { "z-Statistic" }
@@ -261,7 +273,7 @@ pub fn Ols::summary(
   }
   row("Condition number", fmt_fixed(self.condition_number(), 2), "", "")
   b.write_string("\nDiagnostics\n")
-  let findings = self.diagnose(cov~)
+  let findings = self.diagnose(cov~, rows?)
   for f in findings {
     let ptext = if f.pvalue.is_nan() {
       ""
