@@ -8,6 +8,9 @@ import {
 }
 
 // Values
+pub fn dw_critical_bounds(Int32, Int32, alpha? : Double) -> (Double, Double) raise RegError
+
+pub fn quadratic_form_negative_prob(FixedArray[Double]) -> Double
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -35,6 +38,14 @@ pub(all) enum CovType {
 }
 pub fn CovType::label(Self) -> String
 pub fn CovType::uses_t(Self) -> Bool
+
+pub struct DwTest {
+  statistic : Double
+  lower : Double
+  upper : Double
+  alpha : Double
+  decision : String
+}
 
 pub struct FirstStage {
   variable : String
@@ -130,6 +141,7 @@ pub fn Ols::cov_params(Self, CovType) -> @linalg.Mat
 pub fn Ols::df_model(Self) -> Double
 pub fn Ols::df_resid(Self) -> Double
 pub fn Ols::durbin_watson(Self) -> Double
+pub fn Ols::durbin_watson_test(Self, alpha? : Double) -> DwTest raise RegError
 pub fn Ols::ess(Self) -> Double
 pub fn Ols::f_pvalue(Self, CovType) -> Double
 pub fn Ols::fit(FixedArray[Double], @linalg.Mat, Array[String]) -> Self raise RegError

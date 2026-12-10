@@ -533,6 +533,67 @@ test "golden iv {name}" {{
     return len(payload)
 
 
+# ---------------------------------------------------------------- Durbin-Watson bounds
+def gen_dw_bounds():
+    """Reference critical values computed independently with SciPy (quad +
+    brentq on Imhof's formula); the published Savin-White 5% table values
+    (3 decimals) are checked as well."""
+    from scipy import integrate, optimize
+
+    def imhof_neg(lam):
+        lam = np.asarray(lam, float)
+
+        def f(u):
+            if u == 0:
+                return 0.5 * lam.sum()
+            return np.sin(0.5 * np.sum(np.arctan(lam * u))) / (u * np.exp(0.25 * np.sum(np.log1p((lam * u) ** 2))))
+
+        val, _ = integrate.quad(f, 0, np.inf, limit=1000, epsabs=1e-14, epsrel=1e-12)
+        return 0.5 - val / np.pi
+
+    def bounds(n, kp, alpha):
+        k = kp + 1
+        nu = 2 * (1 - np.cos(np.pi * np.arange(1, n) / n))
+        lo, hi = nu[: n - k], nu[k - 1:]
+        cl = optimize.brentq(lambda c: imhof_neg(lo - c) - alpha, lo.min() + 1e-12, lo.max() - 1e-12, xtol=1e-14)
+        cu = optimize.brentq(lambda c: imhof_neg(hi - c) - alpha, hi.min() + 1e-12, hi.max() - 1e-12, xtol=1e-14)
+        return cl, cu
+
+    # published 5% values (Savin and White 1977)
+    table = {(15, 1): (1.077, 1.361), (20, 1): (1.201, 1.411), (20, 2): (1.100, 1.537),
+             (30, 1): (1.352, 1.489), (30, 2): (1.284, 1.567), (50, 2): (1.462, 1.628),
+             (100, 1): (1.654, 1.694), (40, 5): (1.230, 1.786)}
+    body = []
+    payload = {}
+    for (n, kp), (tl, tu) in table.items():
+        cl, cu = bounds(n, kp, 0.05)
+        payload[f"{n}_{kp}"] = dict(scipy=[cl, cu], table=[tl, tu])
+        body.append(f"""
+///|
+test "golden dw bounds n={n} k'={kp}" {{
+  let (lo, hi) = @regdiag.dw_critical_bounds({n}, {kp})
+  // SciPy quad + brentq on the same formula
+  check_vec("bounds", [lo, hi], [{mbt_float(cl)}, {mbt_float(cu)}], tol=1.0e-8)
+  // published table (Savin and White 1977), 3 decimals
+  assert_true((lo - {mbt_float(tl)}).abs() < 0.0005 && (hi - {mbt_float(tu)}).abs() < 0.0005)
+}}
+""")
+    cl, cu = bounds(30, 2, 0.01)
+    payload["30_2_alpha01"] = [cl, cu]
+    body.append(f"""
+///|
+test "golden dw bounds alpha=0.01" {{
+  let (lo, hi) = @regdiag.dw_critical_bounds(30, 2, alpha=0.01)
+  check_vec("bounds", [lo, hi], [{mbt_float(cl)}, {mbt_float(cu)}], tol=1.0e-8)
+}}
+""")
+    write_json("dw_bounds", "dw_bounds", payload)
+    path = ROOT / "dw_bounds_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return len(payload)
+
+
 def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
@@ -541,6 +602,7 @@ def main():
     print(f"{gen_auto()} autocorrelation golden test(s)")
     print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
     print(f"{gen_iv()} 2SLS golden test(s)")
+    print(f"{gen_dw_bounds()} Durbin-Watson bound golden test(s)")
 
 
 if __name__ == "__main__":

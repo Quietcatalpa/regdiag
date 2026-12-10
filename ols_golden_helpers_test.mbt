@@ -9,6 +9,7 @@ fn check_vec(
   what : String,
   got : FixedArray[Double],
   want : FixedArray[Double],
+  tol~ : Double = golden_tol,
 ) -> Unit raise Error {
   assert_eq(got.length(), want.length(), msg="\{what}: length")
   let mut scale = 0.0
@@ -20,7 +21,7 @@ fn check_vec(
     let ok = if denom == 0.0 {
       got[i] == 0.0
     } else {
-      (got[i] - want[i]).abs() <= golden_tol * denom
+      (got[i] - want[i]).abs() <= tol * denom
     }
     assert_true(ok, msg="\{what}[\{i}] = \{got[i]}, statsmodels \{want[i]}")
   }
