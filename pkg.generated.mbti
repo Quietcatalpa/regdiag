@@ -5,10 +5,13 @@ import {
   "Quietcatalpa/regdiag/data",
   "Quietcatalpa/regdiag/linalg",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
 pub fn dw_critical_bounds(Int32, Int32, alpha? : Double) -> (Double, Double) raise RegError
+
+pub fn fmt_fixed(Double, Int32) -> String
 
 pub fn quadratic_form_negative_prob(FixedArray[Double]) -> Double
 
@@ -45,6 +48,14 @@ pub struct DwTest {
   upper : Double
   alpha : Double
   decision : String
+}
+
+pub struct Finding {
+  name : String
+  statistic : String
+  pvalue : Double
+  flagged : Bool
+  advice : String
 }
 
 pub struct FirstStage {
@@ -140,6 +151,7 @@ pub fn Ols::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], Fix
 pub fn Ols::cov_params(Self, CovType) -> @linalg.Mat
 pub fn Ols::df_model(Self) -> Double
 pub fn Ols::df_resid(Self) -> Double
+pub fn Ols::diagnose(Self, cov? : CovType) -> Array[Finding]
 pub fn Ols::durbin_watson(Self) -> Double
 pub fn Ols::durbin_watson_test(Self, alpha? : Double) -> DwTest raise RegError
 pub fn Ols::ess(Self) -> Double
@@ -156,6 +168,8 @@ pub fn Ols::pvalues(Self, CovType) -> FixedArray[Double]
 pub fn Ols::rsquared(Self) -> Double
 pub fn Ols::rsquared_adj(Self) -> Double
 pub fn Ols::scale(Self) -> Double
+pub fn Ols::summary(Self, cov? : CovType, y_name? : String, missing_note? : String) -> String
+pub fn Ols::to_json(Self, cov? : CovType, y_name? : String) -> @json.Json
 pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
 pub fn Ols::vif(Self) -> FixedArray[Double]
 pub fn Ols::wald_f(Self, Array[Int32], CovType) -> (Double, Double)

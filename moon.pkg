@@ -5,3 +5,8 @@ import {
   "moonbitlang/core/math",
   "moonbitlang/core/double",
 }
+
+import {
+  "moonbitlang/core/json",
+  "moonbitlang/core/double",
+} for "test"
