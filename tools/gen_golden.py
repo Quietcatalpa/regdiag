@@ -154,6 +154,14 @@ def datasets():
     miss = {"y": [3, 17], "x1": [5, 17, 30], "x2": [11]}
     out["missing40"] = dict(cols={"y": y, "x1": x1, "x2": x2}, y="y", x=["x1", "x2"],
                             intercept=True, missing=miss)
+    n = 100
+    x = (np.arange(n) / 10.0 + rng.normal(size=n)).round(3)
+    e = np.zeros(n)
+    u = rng.normal(size=n)
+    for t in range(n):
+        e[t] = (0.6 * e[t - 1] if t > 0 else 0.0) + u[t]
+    y = (1.0 + 0.5 * x + e).round(3)
+    out["ar1_100"] = dict(cols={"y": y, "x": x}, y="y", x=["x"], intercept=True)
     return out
 
 
@@ -344,11 +352,55 @@ test "golden het {name} goldfeld-quandt {alt} {' '.join(f'{k}={v}' for k, v in k
     return len(body)
 
 
+# ---------------------------------------------------------------- autocorrelation
+def gen_auto():
+    import warnings
+    from statsmodels.stats.diagnostic import acorr_breusch_godfrey
+    from statsmodels.stats.stattools import durbin_watson
+
+    ds_all = datasets()
+    body = []
+    payload = {}
+    for name, ds in ds_all.items():
+        res, _ = sm_fit(ds)
+        dw = float(durbin_watson(res.resid))
+        payload[f"{name}_dw"] = dw
+        body.append(f"""
+///|
+test "golden autocorrelation {name} durbin-watson" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  check_vec("dw", [m.durbin_watson()], [{mbt_float(dw)}])
+}}
+""")
+    for name, nlags in [("ar1_100", None), ("ar1_100", 1), ("ar1_100", 4), ("small20", None),
+                        ("noconst50", 2), ("wage1000", None), ("single30", 3)]:
+        ds = ds_all[name]
+        res, _ = sm_fit(ds)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            lm, lmp, fv, fp = acorr_breusch_godfrey(res, nlags=nlags)
+        payload[f"{name}_bg_{nlags}"] = [lm, lmp, fv, fp]
+        arg = "" if nlags is None else f"nlags={nlags}"
+        body.append(f"""
+///|
+test "golden autocorrelation {name} breusch-godfrey nlags={nlags}" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  check_lm(m.breusch_godfrey({arg}), [{mbt_float(lm)}, {mbt_float(lmp)}, {mbt_float(fv)}, {mbt_float(fp)}])
+}}
+""")
+    write_json("autocorrelation", "autocorrelation", payload)
+    path = ROOT / "auto_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return len(body)
+
+
 def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
     print(f"{gen_het()} heteroskedasticity golden test(s)")
+    print(f"{gen_auto()} autocorrelation golden test(s)")
 
 
 if __name__ == "__main__":

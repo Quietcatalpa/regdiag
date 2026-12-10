@@ -72,6 +72,7 @@ pub struct Ols {
 }
 pub fn Ols::aic(Self) -> Double
 pub fn Ols::bic(Self) -> Double
+pub fn Ols::breusch_godfrey(Self, nlags? : Int32) -> LmTest raise RegError
 pub fn Ols::breusch_pagan(Self, robust? : Bool) -> LmTest
 pub fn Ols::bse(Self, CovType) -> FixedArray[Double]
 pub fn Ols::condition_number(Self) -> Double
@@ -79,6 +80,7 @@ pub fn Ols::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], Fix
 pub fn Ols::cov_params(Self, CovType) -> @linalg.Mat
 pub fn Ols::df_model(Self) -> Double
 pub fn Ols::df_resid(Self) -> Double
+pub fn Ols::durbin_watson(Self) -> Double
 pub fn Ols::ess(Self) -> Double
 pub fn Ols::f_pvalue(Self, CovType) -> Double
 pub fn Ols::fit(FixedArray[Double], @linalg.Mat, Array[String]) -> Self raise RegError
@@ -92,6 +94,7 @@ pub fn Ols::rsquared(Self) -> Double
 pub fn Ols::rsquared_adj(Self) -> Double
 pub fn Ols::scale(Self) -> Double
 pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
+pub fn Ols::wald_f(Self, Array[Int32], CovType) -> (Double, Double)
 pub fn Ols::white(Self) -> LmTest
 
 // Type aliases
