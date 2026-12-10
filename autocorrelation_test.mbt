@@ -11,8 +11,10 @@ test "Durbin-Watson extremes" {
   ])
   let (a, _) = @regdiag.Ols::from_frame(df, "zig", ["x"])
   let (b, _) = @regdiag.Ols::from_frame(df, "smooth", ["x"])
-  assert_true(a.durbin_watson() > 3.0)
-  assert_true(b.durbin_watson() < 1.0)
+  // statsmodels durbin_watson on the same data: 3.6361929520508376 and
+  // 1.2334799071699032
+  assert_true((a.durbin_watson() - 3.6361929520508376).abs() < 1.0e-12)
+  assert_true((b.durbin_watson() - 1.2334799071699032).abs() < 1.0e-12)
 }
 
 ///|
