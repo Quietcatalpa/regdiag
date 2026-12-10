@@ -1,11 +1,70 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "Quietcatalpa/regdiag"
 
+import {
+  "Quietcatalpa/regdiag/data",
+  "Quietcatalpa/regdiag/linalg",
+  "moonbitlang/core/debug",
+}
+
 // Values
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror RegError {
+  Collinear(String)
+  TooFewObservations(nobs~ : Int32, k~ : Int32)
+  Shape(String)
+}
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CovType {
+  NonRobust
+  HC0
+  HC1
+  HC2
+  HC3
+}
+pub fn CovType::label(Self) -> String
+pub fn CovType::uses_t(Self) -> Bool
+
+pub struct Ols {
+  names : Array[String]
+  y : FixedArray[Double]
+  x : @linalg.Mat
+  nobs : Int32
+  k : Int32
+  has_intercept : Bool
+  params : FixedArray[Double]
+  fitted : FixedArray[Double]
+  resid : FixedArray[Double]
+  xtx_inv : @linalg.Mat
+  leverage : FixedArray[Double]
+  ssr : Double
+  centered_tss : Double
+  uncentered_tss : Double
+}
+pub fn Ols::aic(Self) -> Double
+pub fn Ols::bic(Self) -> Double
+pub fn Ols::bse(Self, CovType) -> FixedArray[Double]
+pub fn Ols::condition_number(Self) -> Double
+pub fn Ols::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double])
+pub fn Ols::cov_params(Self, CovType) -> @linalg.Mat
+pub fn Ols::df_model(Self) -> Double
+pub fn Ols::df_resid(Self) -> Double
+pub fn Ols::ess(Self) -> Double
+pub fn Ols::f_pvalue(Self, CovType) -> Double
+pub fn Ols::fit(FixedArray[Double], @linalg.Mat, Array[String]) -> Self raise RegError
+pub fn Ols::from_frame(@data.DataFrame, String, Array[String], intercept? : Bool) -> (Self, @data.CompleteCases) raise
+pub fn Ols::fvalue(Self, CovType) -> Double
+pub fn Ols::k_constant(Self) -> Int32
+pub fn Ols::llf(Self) -> Double
+pub fn Ols::pvalues(Self, CovType) -> FixedArray[Double]
+pub fn Ols::rsquared(Self) -> Double
+pub fn Ols::rsquared_adj(Self) -> Double
+pub fn Ols::scale(Self) -> Double
+pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
 
 // Type aliases
 

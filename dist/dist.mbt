@@ -220,3 +220,51 @@ pub fn f_sf(f : Double, df1 : Double, df2 : Double) -> Double {
     beta_inc(0.5 * df2, 0.5 * df1, df2 / (df2 + df1 * f)).0
   }
 }
+
+///|
+/// Solves `sf(x) = q` for a decreasing survival function by bracketing and
+/// bisection to full double precision.
+fn invert_sf(sf : (Double) -> Double, q : Double) -> Double {
+  let mut lo = 0.0
+  let mut hi = 1.0
+  while sf(hi) > q && hi < 1.0e300 {
+    lo = hi
+    hi = hi * 2.0
+  }
+  for _i in 0..<2000 {
+    let mid = 0.5 * (lo + hi)
+    if mid <= lo || mid >= hi {
+      break
+    }
+    if sf(mid) > q {
+      lo = mid
+    } else {
+      hi = mid
+    }
+  }
+  0.5 * (lo + hi)
+}
+
+///|
+/// Inverse upper tail of Student's t: the `t` with `P(T > t) = q`.
+pub fn t_isf(q : Double, df : Double) -> Double {
+  if q == 0.5 {
+    0.0
+  } else if q < 0.5 {
+    invert_sf(t => t_sf(t, df), q)
+  } else {
+    -invert_sf(t => t_sf(t, df), 1.0 - q)
+  }
+}
+
+///|
+/// Inverse upper tail of the standard normal: the `z` with `P(Z > z) = q`.
+pub fn normal_isf(q : Double) -> Double {
+  if q == 0.5 {
+    0.0
+  } else if q < 0.5 {
+    invert_sf(normal_sf, q)
+  } else {
+    -invert_sf(normal_sf, 1.0 - q)
+  }
+}

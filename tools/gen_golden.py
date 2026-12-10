@@ -111,9 +111,169 @@ test "golden dist {fn}" {{
     return len(rows)
 
 
+# ---------------------------------------------------------------- datasets
+def mbt_ints(xs):
+    return "[" + ", ".join(str(int(v)) for v in xs) + "]"
+
+
+def mbt_strings(xs):
+    return "[" + ", ".join('"' + s + '"' for s in xs) + "]"
+
+
+def datasets():
+    """Synthetic data with known structure (values rounded so the MoonBit
+    literals stay short; both sides use exactly the same numbers)."""
+    rng = np.random.default_rng(20261211)
+    out = {}
+    n = 20
+    x1 = rng.normal(size=n).round(4)
+    x2 = rng.normal(size=n).round(4)
+    y = (1 + 2 * x1 - x2 + 0.5 * rng.normal(size=n)).round(4)
+    out["small20"] = dict(cols={"y": y, "x1": x1, "x2": x2}, y="y", x=["x1", "x2"], intercept=True)
+    n = 1000
+    educ = rng.integers(8, 19, size=n).astype(float)
+    exper = rng.uniform(0, 40, size=n).round(1)
+    expersq = (exper ** 2).round(2)
+    e = rng.normal(size=n) * (0.2 + 0.03 * educ)
+    wage = np.exp(0.3 + 0.09 * educ + 0.03 * exper - 0.0005 * expersq + e).round(2)
+    out["wage1000"] = dict(
+        cols={"wage": wage, "educ": educ, "exper": exper, "expersq": expersq},
+        y="wage", x=["educ", "exper", "expersq"], intercept=True)
+    n = 50
+    x = rng.uniform(1, 5, size=n).round(3)
+    y = (3 * x + rng.normal(size=n)).round(3)
+    out["noconst50"] = dict(cols={"y": y, "x": x}, y="y", x=["x"], intercept=False)
+    n = 30
+    x = rng.normal(size=n).round(3)
+    y = (0.5 - 1.5 * x + rng.standard_t(4, size=n)).round(3)
+    out["single30"] = dict(cols={"y": y, "x": x}, y="y", x=["x"], intercept=True)
+    n = 40
+    x1 = rng.normal(size=n).round(3)
+    x2 = rng.uniform(0, 10, size=n).round(2)
+    y = (2 + x1 + 0.3 * x2 + rng.normal(size=n)).round(3)
+    miss = {"y": [3, 17], "x1": [5, 17, 30], "x2": [11]}
+    out["missing40"] = dict(cols={"y": y, "x1": x1, "x2": x2}, y="y", x=["x1", "x2"],
+                            intercept=True, missing=miss)
+    return out
+
+
+def csv_text(ds):
+    names = list(ds["cols"].keys())
+    n = len(ds["cols"][names[0]])
+    miss = ds.get("missing", {})
+    lines = [",".join(names)]
+    for r in range(n):
+        cells = []
+        for c in names:
+            cells.append("NA" if r in miss.get(c, []) else repr(float(ds["cols"][c][r])))
+        lines.append(",".join(cells))
+    return lines
+
+
+def frame_code(name, ds):
+    if "missing" in ds:
+        body = "\n".join("    #|" + line for line in csv_text(ds))
+        return f"""
+///|
+fn data_{name}() -> @data.DataFrame raise {{
+  let csv =
+{body}
+  @data.parse_csv(csv)
+}}
+"""
+    names = list(ds["cols"].keys())
+    cols = ",\n    ".join(mbt_floats(ds["cols"][c]) for c in names)
+    return f"""
+///|
+fn data_{name}() -> @data.DataFrame raise {{
+  @data.DataFrame::from_columns({mbt_strings(names)}, [
+    {cols},
+  ])
+}}
+"""
+
+
+def sm_fit(ds, cov="nonrobust"):
+    import pandas as pd
+    import statsmodels.api as sm
+
+    df = pd.DataFrame(ds["cols"])
+    for c, rows in ds.get("missing", {}).items():
+        df.loc[rows, c] = np.nan
+    df = df.dropna(subset=[ds["y"]] + ds["x"])
+    X = df[ds["x"]]
+    if ds["intercept"]:
+        X = sm.add_constant(X, has_constant="add")
+    model = sm.OLS(df[ds["y"]], X)
+    res = model.fit() if cov == "nonrobust" else model.fit(cov_type=cov)
+    return res, df
+
+
+# ---------------------------------------------------------------- OLS
+COVS = [("nonrobust", "NonRobust"), ("HC0", "HC0"), ("HC1", "HC1"), ("HC2", "HC2"), ("HC3", "HC3")]
+
+
+def gen_ols():
+    import statsmodels
+
+    body = []
+    count = 0
+    for name, ds in datasets().items():
+        body.append(frame_code(name, ds))
+        res, df = sm_fit(ds)
+        summary = dict(
+            nobs=int(res.nobs), rsquared=res.rsquared, rsquared_adj=res.rsquared_adj,
+            llf=res.llf, aic=res.aic, bic=res.bic, ssr=res.ssr, ess=res.ess,
+            df_model=res.df_model, df_resid=res.df_resid,
+            condition_number=res.condition_number, scale=res.scale)
+        payload = dict(statsmodels=statsmodels.__version__, summary=summary, covs={})
+        body.append(f"""
+///|
+test "golden ols {name} summary" {{
+  check_summary(
+    data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()},
+    nobs={int(res.nobs)},
+    values=[{', '.join(mbt_float(summary[k]) for k in ['rsquared', 'rsquared_adj', 'llf', 'aic', 'bic', 'ssr', 'ess', 'df_model', 'df_resid', 'condition_number', 'scale'])}],
+  )
+}}
+""")
+        count += 1
+        for sm_cov, mbt_cov in COVS:
+            r, _ = sm_fit(ds, sm_cov)
+            ci = np.asarray(r.conf_int())
+            payload["covs"][sm_cov] = dict(params=list(r.params), bse=list(r.bse),
+                                           tvalues=list(r.tvalues), pvalues=list(r.pvalues),
+                                           ci_low=list(ci[:, 0]), ci_high=list(ci[:, 1]),
+                                           fvalue=float(r.fvalue), f_pvalue=float(r.f_pvalue))
+            body.append(f"""
+///|
+test "golden ols {name} {sm_cov}" {{
+  check_coefs(
+    data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()},
+    @regdiag.CovType::{mbt_cov},
+    params={mbt_floats(r.params)},
+    bse={mbt_floats(r.bse)},
+    tvalues={mbt_floats(r.tvalues)},
+    pvalues={mbt_floats(r.pvalues)},
+    ci_low={mbt_floats(ci[:, 0])},
+    ci_high={mbt_floats(ci[:, 1])},
+    fvalue={mbt_float(r.fvalue)},
+    f_pvalue={mbt_float(r.f_pvalue)},
+  )
+}}
+""")
+            count += 1
+        write_json("ols", name, payload)
+    path = ROOT / "ols_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return count
+
+
 def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
+    print(f"{gen_ols()} OLS golden test(s)")
 
 
 if __name__ == "__main__":

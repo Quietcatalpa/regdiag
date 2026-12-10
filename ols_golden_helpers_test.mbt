@@ -1,0 +1,100 @@
+///|
+/// Relative tolerance against statsmodels.
+let golden_tol : Double = 1.0e-9
+
+///|
+/// Elementwise agreement relative to each value, with a floor of 1e-6 of
+/// the largest magnitude in the vector (for entries that are nearly zero).
+fn check_vec(
+  what : String,
+  got : FixedArray[Double],
+  want : FixedArray[Double],
+) -> Unit raise Error {
+  assert_eq(got.length(), want.length(), msg="\{what}: length")
+  let mut scale = 0.0
+  for w in want {
+    scale = scale.max(w.abs())
+  }
+  for i in 0..<want.length() {
+    let denom = want[i].abs().max(1.0e-6 * scale)
+    let ok = if denom == 0.0 {
+      got[i] == 0.0
+    } else {
+      (got[i] - want[i]).abs() <= golden_tol * denom
+    }
+    assert_true(ok, msg="\{what}[\{i}] = \{got[i]}, statsmodels \{want[i]}")
+  }
+}
+
+///|
+fn fit_frame(
+  df : @data.DataFrame,
+  y : String,
+  xs : Array[String],
+  intercept : Bool,
+) -> @regdiag.Ols raise {
+  @regdiag.Ols::from_frame(df, y, xs, intercept~).0
+}
+
+///|
+/// nobs and, in order: rsquared, rsquared_adj, llf, aic, bic, ssr, ess,
+/// df_model, df_resid, condition_number, scale.
+fn check_summary(
+  df : @data.DataFrame,
+  y : String,
+  xs : Array[String],
+  intercept : Bool,
+  nobs~ : Int32,
+  values~ : FixedArray[Double],
+) -> Unit raise Error {
+  let m = fit_frame(df, y, xs, intercept)
+  assert_eq(m.nobs, nobs)
+  let got : FixedArray[Double] = [
+    m.rsquared(),
+    m.rsquared_adj(),
+    m.llf(),
+    m.aic(),
+    m.bic(),
+    m.ssr,
+    m.ess(),
+    m.df_model(),
+    m.df_resid(),
+    m.condition_number(),
+    m.scale(),
+  ]
+  let labels = [
+    "rsquared", "rsquared_adj", "llf", "aic", "bic", "ssr", "ess", "df_model", "df_resid",
+    "condition_number", "scale",
+  ]
+  for i in 0..<values.length() {
+    check_vec(labels[i], [got[i]], [values[i]])
+  }
+}
+
+///|
+fn check_coefs(
+  df : @data.DataFrame,
+  y : String,
+  xs : Array[String],
+  intercept : Bool,
+  cov : @regdiag.CovType,
+  params~ : FixedArray[Double],
+  bse~ : FixedArray[Double],
+  tvalues~ : FixedArray[Double],
+  pvalues~ : FixedArray[Double],
+  ci_low~ : FixedArray[Double],
+  ci_high~ : FixedArray[Double],
+  fvalue~ : Double,
+  f_pvalue~ : Double,
+) -> Unit raise Error {
+  let m = fit_frame(df, y, xs, intercept)
+  check_vec("params", m.params, params)
+  check_vec("bse", m.bse(cov), bse)
+  check_vec("tvalues", m.tvalues(cov), tvalues)
+  check_vec("pvalues", m.pvalues(cov), pvalues)
+  let (lo, hi) = m.conf_int(cov)
+  check_vec("ci_low", lo, ci_low)
+  check_vec("ci_high", hi, ci_high)
+  check_vec("fvalue", [m.fvalue(cov)], [fvalue])
+  check_vec("f_pvalue", [m.f_pvalue(cov)], [f_pvalue])
+}
