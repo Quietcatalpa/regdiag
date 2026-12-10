@@ -1,9 +1,18 @@
 # regdiag
 
-Regression diagnostics for MoonBit: fit OLS / 2SLS and get the tests an econometrics course (or a referee) asks for -- robust standard errors, heteroskedasticity, autocorrelation, collinearity and influence -- with every number checked against statsmodels.
+Regression diagnostics for MoonBit: fit OLS or 2SLS and get the tests an econometrics course (or a
+referee) asks for — robust standard errors, heteroskedasticity, autocorrelation, collinearity,
+influential observations and normality — each with a plain conclusion, and every number checked
+against statsmodels.
 
-> **Status: under development** for the MoonBit Hackathon 2026 (December round).
-> Sections marked *TODO* are filled in as features land; nothing below is claimed until it has a test.
+MoonBit can already fit a linear regression (`moonbitstack/moonstat` has OLS and GLM), but none of
+the 4 375 packages on mooncakes.io (checked 2026-12-10) offers the checks that come after the fit:
+Breusch-Pagan, White, Goldfeld-Quandt, Durbin-Watson, Breusch-Godfrey, HC0–HC3, VIF, Cook's
+distance, DFBETAS, Jarque-Bera or 2SLS. This library fills that gap with no dependencies: the
+matrix code (Householder QR) and the t / F / χ² distributions are written here, so every step
+behind a reported number can be read.
+
+> Status: all features below are implemented and tested (MoonBit Hackathon 2026, December round).
 
 ## Install
 
@@ -13,52 +22,176 @@ moon add Quietcatalpa/regdiag
 
 ## Quick start
 
-*TODO -- a runnable example with its real output.*
+```moonbit
+let df = @data.parse_csv(csv_text)                       // NA cells stay missing, never zero
+let (m, cc) = @regdiag.Ols::from_frame(df, "wage", ["educ", "exper", "expersq"])
+println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary(), rows=cc.kept))
+```
+
+Or from the command line, on the bundled example (526 synthetic wage records, three missing cells):
 
 ```bash
-moon run cmd/main -- --data wage.csv --y wage --x educ,exper --robust hc3
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq
 ```
+
+Output (real):
+
+```
+Dependent Variable: wage
+Method: Least Squares
+Included observations: 523
+Missing values: 3 of 526 rows dropped for missing values (wage: 2, educ: 1)
+Coefficient covariance: nonrobust
+
+Variable           Coefficient    Std. Error   t-Statistic     Prob.
+const                -2.620958      0.928654     -2.822320    0.0050
+educ                  0.614569      0.060693     10.125861    0.0000
+exper                 0.178991      0.061310      2.919456    0.0037
+expersq              -0.003451      0.001473     -2.342617    0.0195
+
+R-squared                   0.184812    Mean dependent var            6.936711
+Adjusted R-squared          0.180100    S.D. dependent var            4.887903
+S.E. of regression          4.425915    AIC                          3044.0954
+Sum squared resid         10166.5486    BIC                          3061.1337
+Log likelihood            -1518.0477    Durbin-Watson stat            1.992695
+F-statistic                  39.2209    Prob(F-statistic)             0.000000
+Condition number             3521.73
+
+Diagnostics
+  Breusch-Pagan (Koenker)     LM = 47.335, df = 3, p = 0.0000
+  White                       LM = 54.949, df = 8, p = 0.0000
+  Durbin-Watson               d = 1.9927, 5% bounds 1.845 / 1.868
+  Breusch-Godfrey (10 lags)   LM = 12.404, p = 0.2589
+  Jarque-Bera                 JB = 542.939, skew = 1.549, kurtosis = 6.913, p = 0.0000
+  Largest VIF                 14.57 (expersq)
+  Cook's distance > 4/n       24 observations: 31, 40, 47, 68, 70, 85, 98, 142, ...
+
+Conclusions
+  - Breusch-Pagan (Koenker) (p = 0.0000): heteroskedasticity: use robust standard errors (--robust hc3)
+  - White (p = 0.0000): heteroskedasticity (or misspecification): use robust standard errors (--robust hc3)
+  - Jarque-Bera (p = 0.0000): residuals are not normal: small-sample t/F p-values are approximate
+  - Largest VIF: strong collinearity: coefficients of collinear regressors are imprecise
+  - Cook's distance > 4/n: influential observations: check them and re-estimate without them
+```
+
+Re-running with `--robust hc3` switches the table to HC3 standard errors and z statistics and the
+heteroskedasticity conclusions to "robust HC3 standard errors are already in use". `--json` prints
+the same content as JSON; `--endog x --instruments z1,z2` fits 2SLS and reports the first-stage F
+(with a warning below 10).
 
 ## API at a glance
 
-*TODO*
+| Call | What it gives |
+|---|---|
+| `@data.parse_csv(text, na_values=...)` | numeric table; missing cells explicit, bad cells are errors with line and column |
+| `df.complete_cases(vars)` | listwise deletion with kept / dropped rows and a per-variable count |
+| `Ols::from_frame(df, y, xs, intercept=true)` / `Ols::fit(y, X, names)` | the fitted model; perfect collinearity raises `Collinear(name)` |
+| `m.params`, `m.resid`, `m.fitted`, `m.leverage` | estimates and per-observation values |
+| `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)`, `m.conf_int(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
+| `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()`, `condition_number()` | summary statistics |
+| `m.breusch_pagan(robust=true)`, `m.white()` | heteroskedasticity LM tests (χ² and F forms) |
+| `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
+| `m.durbin_watson()`, `m.durbin_watson_test(alpha=0.05)` | DW statistic, exact bounds d_L / d_U and the decision |
+| `m.breusch_godfrey(nlags=)` | autocorrelation LM test |
+| `m.vif()`, `m.jarque_bera()` | collinearity and normality |
+| `m.influence()` | leverage, studentised residuals, Cook's D (+ p), DFFITS, DFBETAS |
+| `m.wald_f(idx, cov)` | joint test that chosen coefficients are zero |
+| `Iv2sls::from_frame(df, y, exog=, endog=, instruments=)` | 2SLS with first-stage F per endogenous regressor |
+| `dw_critical_bounds(n, k', alpha=0.05)` | Durbin-Watson critical values for any n and k' |
+| `m.summary(cov=, ...)`, `m.to_json(cov=)`, `m.diagnose(cov=)` | text report, JSON, findings with conclusions |
+
+Thresholds used for conclusions: p < 0.05 for the tests, VIF > 10, Cook's D > 4/n, first-stage
+F < 10; Durbin-Watson uses its exact 5% bounds.
+
+## Exact Durbin-Watson bounds
+
+Textbooks print Durbin-Watson critical values in tables for a few (n, k') pairs. regdiag computes
+them for any n and k': each bound is a ratio of quadratic forms in normal variables whose weights
+are the eigenvalues 2(1 − cos(πj/n)) of the Durbin-Watson matrix; its distribution is evaluated with
+Imhof's (1961) inversion integral (adaptive Gauss-Kronrod quadrature) and the critical value is
+found by regula falsi. The results agree
+with an independent SciPy computation to 1e-8 and reproduce the published Savin-White (1977) table:
+
+| n | k' | d_L | d_U |
+|---|---|---|---|
+| 20 | 1 | 1.201 | 1.411 |
+| 30 | 2 | 1.284 | 1.567 |
+| 50 | 2 | 1.462 | 1.628 |
+| 100 | 1 | 1.654 | 1.694 |
 
 ## How it is verified
 
-Every numeric result is compared against Python statsmodels 0.15.0 (BSD-3-Clause).
-`tools/gen_golden.py` regenerates the expected values into `testdata/golden/`
-(pinned versions in `tools/requirements.txt`); `moon test` checks them.
+`tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
+`testdata/golden/` and to `*_golden_gen_test.mbt`; 143 tests in total.
+
+* **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
+  χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as
+  P(χ²₁ > 300) ≈ 1e-67.
+* **OLS** — 6 synthetic data sets (n = 20, a heteroskedastic n = 1 000 wage equation, no intercept,
+  a single regressor, a CSV with NA cells, AR(1) errors) × 5 covariance types against statsmodels
+  0.15.0: coefficients, standard errors, t/z, p-values, confidence intervals, F, R², AIC, BIC,
+  log-likelihood, condition number — all within a relative 1e-9.
+* **Diagnostics** — Breusch-Pagan (both forms), White (including a design where one product column
+  duplicates a regressor), Goldfeld-Quandt (six variants), Durbin-Watson, Breusch-Godfrey (1–10 lags,
+  with and without intercept), VIF, Jarque-Bera and the full influence tables (leverage, studentised
+  residuals, Cook's D, DFFITS, DFBETAS) against statsmodels, within 1e-9. statsmodels computes the
+  leave-one-out quantities by refitting n times; regdiag uses closed forms and gets the same numbers.
+* **2SLS** — over-identified, just-identified and weak-instrument designs against statsmodels
+  `IV2SLS`, plus the first-stage F against `OLS.f_test`.
+* **Durbin-Watson bounds** — against SciPy (quad + brentq) and the published table, as above.
 
 ```bash
-python -m pip install -r tools/requirements.txt
+python -m pip install -r tools/requirements.txt   # only to regenerate golden data
 python tools/gen_golden.py
 moon test
 ```
 
 ## Not in scope
 
-- GLM, logit/probit and other non-linear models
-- Panel data (fixed / random effects)
-- Time-series models (ARIMA, VAR, GARCH)
-- Plotting
+* GLM, logit / probit and other non-linear models
+* Panel data (fixed / random effects), clustered or HAC standard errors
+* Time-series models (ARIMA, VAR, GARCH)
+* Plotting
 
 ## Known limitations
 
-*None recorded yet.*
+* **Collinearity threshold.** A column is treated as collinear when its QR pivot falls below
+  1e-10 of its norm. Nearly collinear (but not exact) designs are fitted and reported with a large
+  VIF and condition number rather than rejected. statsmodels uses a pseudo-inverse instead and
+  silently returns minimum-norm coefficients for exactly collinear designs.
+* **Goldfeld-Quandt ordering.** Ties in the sorting column keep their original order (stable
+  sort); statsmodels uses an unstable `argsort`, so results can differ when the column has ties.
+* **Durbin-Watson bounds cost.** Each bound needs a few thousand evaluations of a product over
+  n − k terms; n = 1 000 takes about a second.
 
 ## Development notes
 
-AI tools were used to help write code, tests and documentation. Design decisions,
-scope and the verification method (golden tests against the reference
-implementation) are the author's, and every result is checked by the tests above.
+AI tools were used to help write code, tests and documentation. The choice of tests, the decision
+to follow statsmodels' definitions, the closed-form influence measures, the exact Durbin-Watson
+bounds and the verification method are the author's, and every result is checked by the tests above.
 
 ## References
 
-- statsmodels 0.15.0 -- reference implementation for all golden tests (BSD-3-Clause). No code is copied; formulas follow the textbooks below.
-- Wooldridge, *Introductory Econometrics: A Modern Approach* -- OLS, 2SLS, BP / White tests.
-- MacKinnon & White (1985), 'Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties' -- HC1-HC3.
-- Savin & White (1977) -- Durbin-Watson bounds table.
+* statsmodels 0.15.0 — reference implementation for the golden tests (BSD-3-Clause); SciPy 1.15.3
+  for the distributions (BSD-3-Clause). No code is copied.
+* J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
+* J. G. MacKinnon, H. White (1985), "Some heteroskedasticity-consistent covariance matrix estimators
+  with improved finite sample properties", *Journal of Econometrics* 29 — HC1–HC3.
+* T. S. Breusch, A. R. Pagan (1979); R. Koenker (1981) — Breusch-Pagan test and its studentised form.
+* H. White (1980), "A heteroskedasticity-consistent covariance matrix estimator and a direct test
+  for heteroskedasticity", *Econometrica* 48.
+* S. M. Goldfeld, R. E. Quandt (1965), "Some tests for homoscedasticity", *JASA* 60.
+* J. Durbin, G. S. Watson (1950, 1951), "Testing for serial correlation in least squares regression"
+  I and II, *Biometrika*; N. E. Savin, K. J. White (1977), *Econometrica* 45 — tables.
+* J. P. Imhof (1961), "Computing the distribution of quadratic forms in normal variables",
+  *Biometrika* 48.
+* T. S. Breusch (1978); L. G. Godfrey (1978) — LM test for autocorrelation.
+* C. M. Jarque, A. K. Bera (1980), *Economics Letters* 6.
+* R. D. Cook (1977), *Technometrics* 19; D. A. Belsley, E. Kuh, R. E. Welsch (1980),
+  *Regression Diagnostics* — influence measures.
+* C. Lanczos (1964) — log-gamma approximation; continued fractions for the incomplete gamma and
+  beta functions as in *Numerical Recipes* (re-implemented, not copied).
 
 ## License
 
-MIT -- see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
