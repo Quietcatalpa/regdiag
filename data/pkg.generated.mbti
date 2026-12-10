@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Quietcatalpa/regdiag/data"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub let default_na_values : Array[String]
+
+pub fn parse_csv(String, na_values? : Array[String]) -> DataFrame raise DataError
+
+pub fn split_csv(String) -> Array[(Int32, Array[String])] raise DataError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DataError {
+  EmptyInput
+  RaggedRow(line~ : Int32, fields~ : Int32, expected~ : Int32)
+  NotNumeric(line~ : Int32, column~ : String, text~ : String)
+  DuplicateColumn(String)
+  UnknownColumn(String)
+  UnterminatedQuote(line~ : Int32)
+}
+
+// Types and methods
+pub struct CompleteCases {
+  names : Array[String]
+  columns : Array[FixedArray[Double]]
+  kept : Array[Int32]
+  dropped : Array[Int32]
+  missing_by_variable : Array[Int32]
+}
+pub fn CompleteCases::summary(Self) -> String
+
+pub struct DataFrame {
+  names : Array[String]
+  values : Array[FixedArray[Double]]
+  missing : Array[FixedArray[Bool]]
+  rows : Int32
+}
+pub fn DataFrame::complete_cases(Self, Array[String]) -> CompleteCases raise DataError
+pub fn DataFrame::from_columns(Array[String], Array[FixedArray[Double]]) -> Self raise DataError
+pub fn DataFrame::index_of(Self, String) -> Int32 raise DataError
+pub fn DataFrame::missing_count(Self, String) -> Int32 raise DataError
+
+// Type aliases
+
+// Traits
