@@ -8,6 +8,8 @@ pub fn chi2_sf(Double, Double) -> Double
 
 pub fn erfc(Double) -> Double
 
+pub fn f_cdf(Double, Double, Double) -> Double
+
 pub fn f_sf(Double, Double, Double) -> Double
 
 pub fn gamma_inc(Double, Double) -> (Double, Double)

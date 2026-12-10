@@ -19,6 +19,13 @@ pub(all) suberror RegError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum Alternative {
+  Increasing
+  Decreasing
+  TwoSided
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CovType {
   NonRobust
   HC0
@@ -28,6 +35,24 @@ pub(all) enum CovType {
 }
 pub fn CovType::label(Self) -> String
 pub fn CovType::uses_t(Self) -> Bool
+
+pub struct GqTest {
+  fvalue : Double
+  pvalue : Double
+  df1 : Double
+  df2 : Double
+  split : Int32
+  alternative : Alternative
+}
+
+pub struct LmTest {
+  lm : Double
+  lm_pvalue : Double
+  lm_df : Double
+  fvalue : Double
+  f_pvalue : Double
+  f_df : (Double, Double)
+}
 
 pub struct Ols {
   names : Array[String]
@@ -47,6 +72,7 @@ pub struct Ols {
 }
 pub fn Ols::aic(Self) -> Double
 pub fn Ols::bic(Self) -> Double
+pub fn Ols::breusch_pagan(Self, robust? : Bool) -> LmTest
 pub fn Ols::bse(Self, CovType) -> FixedArray[Double]
 pub fn Ols::condition_number(Self) -> Double
 pub fn Ols::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double])
@@ -58,6 +84,7 @@ pub fn Ols::f_pvalue(Self, CovType) -> Double
 pub fn Ols::fit(FixedArray[Double], @linalg.Mat, Array[String]) -> Self raise RegError
 pub fn Ols::from_frame(@data.DataFrame, String, Array[String], intercept? : Bool) -> (Self, @data.CompleteCases) raise
 pub fn Ols::fvalue(Self, CovType) -> Double
+pub fn Ols::goldfeld_quandt(Self, sort_by? : Int32, split? : Int32, drop? : Int32, alternative? : Alternative) -> GqTest raise RegError
 pub fn Ols::k_constant(Self) -> Int32
 pub fn Ols::llf(Self) -> Double
 pub fn Ols::pvalues(Self, CovType) -> FixedArray[Double]
@@ -65,6 +92,7 @@ pub fn Ols::rsquared(Self) -> Double
 pub fn Ols::rsquared_adj(Self) -> Double
 pub fn Ols::scale(Self) -> Double
 pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
+pub fn Ols::white(Self) -> LmTest
 
 // Type aliases
 

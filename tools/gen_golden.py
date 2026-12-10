@@ -270,10 +270,85 @@ test "golden ols {name} {sm_cov}" {{
     return count
 
 
+# ---------------------------------------------------------------- heteroskedasticity
+def gen_het():
+    import warnings
+    from statsmodels.stats.diagnostic import het_breuschpagan, het_goldfeldquandt, het_white
+
+    ds_all = datasets()
+    body = []
+    payload = {}
+    for name in ["small20", "wage1000", "single30", "missing40"]:
+        ds = ds_all[name]
+        res, _ = sm_fit(ds)
+        X = res.model.exog
+        for robust in [True, False]:
+            lm, lmp, fv, fp = het_breuschpagan(res.resid, X, robust=robust)
+            payload[f"{name}_bp_{robust}"] = [lm, lmp, fv, fp]
+            body.append(f"""
+///|
+test "golden het {name} breusch-pagan robust={str(robust).lower()}" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  check_lm(m.breusch_pagan(robust={str(robust).lower()}), [{mbt_float(lm)}, {mbt_float(lmp)}, {mbt_float(fv)}, {mbt_float(fp)}])
+}}
+""")
+        lm, lmp, fv, fp = het_white(res.resid, X)
+        payload[f"{name}_white"] = [lm, lmp, fv, fp]
+        body.append(f"""
+///|
+test "golden het {name} white" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  check_lm(m.white(), [{mbt_float(lm)}, {mbt_float(lmp)}, {mbt_float(fv)}, {mbt_float(fp)}])
+}}
+""")
+    gq_cases = [
+        ("small20", dict(idx=1), "Increasing"),
+        ("small20", dict(idx=2), "Decreasing"),
+        ("single30", dict(idx=1, split=12, drop=4), "Increasing"),
+        ("single30", dict(idx=1), "TwoSided"),
+        ("wage1000", dict(), "Increasing"),
+        ("wage1000", dict(split=400, drop=200), "TwoSided"),
+    ]
+    alt_sm = {"Increasing": "increasing", "Decreasing": "decreasing", "TwoSided": "two-sided"}
+    for name, kw, alt in gq_cases:
+        ds = ds_all[name]
+        res, _ = sm_fit(ds)
+        if "idx" in kw:
+            col = res.model.exog[:, kw["idx"]]
+            assert len(np.unique(col)) == len(col), "ties would make argsort order ambiguous"
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            out = het_goldfeldquandt(res.model.endog, res.model.exog, alternative=alt_sm[alt], **kw)
+        fval, pval = float(out[0]), float(out[1])
+        payload[f"{name}_gq_{alt}_{kw}"] = [fval, pval]
+        args = []
+        if "idx" in kw:
+            args.append(f"sort_by={kw['idx']}")
+        if "split" in kw:
+            args.append(f"split={kw['split']}")
+        if "drop" in kw:
+            args.append(f"drop={kw['drop']}")
+        args.append(f"alternative=@regdiag.Alternative::{alt}")
+        body.append(f"""
+///|
+test "golden het {name} goldfeld-quandt {alt} {' '.join(f'{k}={v}' for k, v in kw.items())}" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  let gq = m.goldfeld_quandt({', '.join(args)})
+  check_vec("gq", [gq.fvalue, gq.pvalue], [{mbt_float(fval)}, {mbt_float(pval)}])
+}}
+""")
+    write_json("het", "het", payload)
+    path = ROOT / "het_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return len(body)
+
+
 def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
+    print(f"{gen_het()} heteroskedasticity golden test(s)")
 
 
 if __name__ == "__main__":

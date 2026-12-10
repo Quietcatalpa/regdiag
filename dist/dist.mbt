@@ -268,3 +268,13 @@ pub fn normal_isf(q : Double) -> Double {
     -invert_sf(normal_sf, 1.0 - q)
   }
 }
+
+///|
+/// Lower tail of the F distribution, `P(F <= f)`, computed directly.
+pub fn f_cdf(f : Double, df1 : Double, df2 : Double) -> Double {
+  if f <= 0.0 {
+    0.0
+  } else {
+    beta_inc(0.5 * df1, 0.5 * df2, df1 * f / (df1 * f + df2)).0
+  }
+}

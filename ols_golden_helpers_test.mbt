@@ -98,3 +98,9 @@ fn check_coefs(
   check_vec("fvalue", [m.fvalue(cov)], [fvalue])
   check_vec("f_pvalue", [m.f_pvalue(cov)], [f_pvalue])
 }
+
+///|
+/// `[lm, lm_pvalue, fvalue, f_pvalue]` against statsmodels.
+fn check_lm(t : @regdiag.LmTest, want : FixedArray[Double]) -> Unit raise Error {
+  check_vec("lm test", [t.lm, t.lm_pvalue, t.fvalue, t.f_pvalue], want)
+}
