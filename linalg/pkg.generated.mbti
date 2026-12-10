@@ -1,0 +1,63 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Quietcatalpa/regdiag/linalg"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn dot(FixedArray[Double], FixedArray[Double]) -> Double
+
+pub let rank_tolerance : Double
+
+pub fn solve_upper(Mat, FixedArray[Double]) -> Unit
+
+pub fn spd_inverse(Mat) -> Mat raise LinalgError
+
+pub fn symmetric_eigenvalues(Mat) -> FixedArray[Double] raise LinalgError
+
+pub fn upper_inverse(Mat) -> Mat
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LinalgError {
+  RankDeficient(Int32)
+  BadShape(String)
+}
+
+// Types and methods
+pub struct Mat {
+  rows : Int32
+  cols : Int32
+  data : FixedArray[Double]
+}
+pub fn Mat::at(Self, Int32, Int32) -> Double
+pub fn Mat::column(Self, Int32) -> FixedArray[Double]
+pub fn Mat::copy(Self) -> Self
+pub fn Mat::from_columns(Array[FixedArray[Double]]) -> Self raise LinalgError
+pub fn Mat::from_rows(Array[Array[Double]]) -> Self raise LinalgError
+pub fn Mat::gram(Self) -> Self
+pub fn Mat::identity(Int32) -> Self
+pub fn Mat::mul(Self, Self) -> Self raise LinalgError
+pub fn Mat::mul_vec(Self, FixedArray[Double]) -> FixedArray[Double] raise LinalgError
+pub fn Mat::row(Self, Int32) -> FixedArray[Double]
+pub fn Mat::set(Self, Int32, Int32, Double) -> Unit
+pub fn Mat::transpose(Self) -> Self
+pub fn Mat::zeros(Int32, Int32) -> Self
+
+pub struct Qr {
+  rows : Int32
+  cols : Int32
+  r : Mat
+  // private fields
+}
+pub fn Qr::apply_q(Self, FixedArray[Double]) -> Unit
+pub fn Qr::apply_qt(Self, FixedArray[Double]) -> Unit
+pub fn Qr::new(Mat) -> Self raise LinalgError
+pub fn Qr::solve(Self, FixedArray[Double]) -> FixedArray[Double]
+pub fn Qr::thin_q(Self) -> Mat
+pub fn Qr::xtx_inverse(Self) -> Mat
+
+// Type aliases
+
+// Traits
