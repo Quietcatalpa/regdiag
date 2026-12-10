@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Quietcatalpa/regdiag/dist"
+
+// Values
+pub fn beta_inc(Double, Double, Double) -> (Double, Double)
+
+pub fn chi2_sf(Double, Double) -> Double
+
+pub fn erfc(Double) -> Double
+
+pub fn f_sf(Double, Double, Double) -> Double
+
+pub fn gamma_inc(Double, Double) -> (Double, Double)
+
+pub fn ln_gamma(Double) -> Double
+
+pub fn normal_cdf(Double) -> Double
+
+pub fn normal_sf(Double) -> Double
+
+pub fn t_sf(Double, Double) -> Double
+
+pub fn t_two_sided(Double, Double) -> Double
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
