@@ -40,9 +40,13 @@ fn CovarianceRequest::resolve(
       HAC(maxlags=lags)
     }
     Hac(None) => {
-      // Same rule as statsmodels.stats.sandwich_covariance.cov_hac.
-      let lags = (4.0 * @math.pow(nobs.to_double() / 100.0, 2.0 / 9.0)).floor()
-      HAC(maxlags=lags.to_int().reinterpret_as_uint())
+      // Same rule as statsmodels.stats.sandwich_covariance.cov_hac, clamped to < nobs.
+      let raw_lags = (4.0 * @math.pow(nobs.to_double() / 100.0, 2.0 / 9.0))
+        .floor()
+        .to_int()
+      let cap = if nobs > 1 { nobs - 1 } else { 0 }
+      let lags = if raw_lags < cap { raw_lags } else { cap }
+      HAC(maxlags=lags.reinterpret_as_uint())
     }
   }
 }

@@ -178,7 +178,7 @@ DFBETAS at that row (2/sqrt(n) = 0.087454)
 - `--alpha A` sets the confidence level to `1 - A` and the OLS diagnostic significance level to `A` (`0 < A < 1`, default `0.05`).
 - `--gq-sort VAR` runs the one-sided Goldfeld-Quandt test for increasing variance after sorting by `VAR` (must appear in `--x`).
 - `--bg-lags N` uses `N` lags for Breusch-Godfrey (`N >= 1` leaving residual degrees of freedom in the auxiliary regression; default `min(10, n / 5)`).
-- `--json` outputs JSON with `alpha`, per-coefficient `ci_low`/`ci_high`, and (for OLS when requested) `gq` and `bg_lags`.
+- `--json` outputs JSON with `alpha`, per-coefficient `ci_low`/`ci_high`, and (for OLS when requested) `gq`, `bg_lags`, and `chow`.
 - `--no-intercept` fits without a constant column.
 - Reports always use the nonrobust Ramsey RESET F test with fitted values squared and cubed, omitting RESET if the augmented fit is undefined.
 
@@ -270,7 +270,7 @@ println(iv.summary(y_name="y", missing_note=cc.summary()))
 
 * **Header and whitespace.** The first non-blank record is the header. Leading and trailing whitespace is trimmed from header names (quoted and unquoted) before duplicate checks (`DuplicateColumn`) and lookup, and from data cells before missing-marker matching and numeric parsing.
 * **UTF-8 BOM.** A leading UTF-8 BOM (`\u{FEFF}`) at the start of the input is stripped; BOM characters later in the file are kept as cell text.
-* **RFC 4180 quoting.** Fields enclosed in `"` may contain commas, doubled quotes (`""` representing a literal `"`), and embedded `LF`, `CR`, or `CRLF` line breaks.
+* **RFC 4180 quoting.** Fields enclosed in `"` may contain commas, doubled quotes (`""` representing a literal `"`), and embedded `LF`, `CR`, or `CRLF` line breaks; leading spaces before an opening `"` are preserved inside the field (differing slightly from Python `csv` defaults, though trimmed before header matching and numeric parsing).
 * **Line endings and blank lines.** `LF` (`\n`), `CRLF` (`\r\n`), and `CR` (`\r`) record endings are supported, with or without a trailing newline. Unquoted blank or whitespace-only lines anywhere in the file are skipped; quoted empty fields (`""`) are preserved as empty cells.
 * **Missing-value markers.** After trimming, cells matching `""`, `"NA"`, `"N/A"`, `"NaN"`, `"nan"`, `"."`, `"NULL"`, or `"null"` (`@data.default_na_values`) are recorded as missing rather than `0.0`.
   * Library: `@data.parse_csv(text, na_values=..., columns=...)` replaces the default marker list with `na_values` and, when `columns` is given, converts only those columns (in header order) while still checking every record's field count.
@@ -310,12 +310,12 @@ Textbooks print Durbin-Watson critical values in tables for a few `(n, k')` pair
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to `testdata/golden/` and `*_golden_gen_test.mbt`, and `tools/gen_csv_golden.py` generates `testdata/golden/csv/records.json` and `data/csv_golden_gen_test.mbt` from Python's `csv` module. All checks below run under `moon test --frozen`:
 
-* **CSV parser** — 8 record-splitting fixtures in `data/csv_golden_gen_test.mbt` (quoted commas, escaped quotes, UTF-8 BOM, CRLF, trailing blank lines, embedded CR/LF/CRLF in quotes, quoted empty records, and combined Excel-style inputs) checked against Python's `csv.reader`, plus 14 unit tests in `data/data_test.mbt` and CLI tests for `--na` and unused text columns.
+* **CSV parser** — 8 record-splitting fixtures in `data/csv_golden_gen_test.mbt` (quoted commas, escaped quotes, UTF-8 BOM, CRLF, trailing blank lines, embedded CR/LF/CRLF in quotes, quoted empty records, and combined Excel-style inputs) checked against Python's `csv.reader`, plus 18 unit tests in `data/data_test.mbt` and CLI tests for `--na` and unused text columns.
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R², and both heteroskedasticity p-values against statsmodels 0.15.0 and SciPy 1.15.3 within a relative `1e-9`, plus key lines from [expected_output.txt](examples/quickstart/expected_output.txt).
 * **Distributions** — 294 values of log-gamma, incomplete gamma/beta, normal, t, chi-square, and F tails from SciPy 1.15.3 agree to a relative `1e-11`, including far tails such as `P(chi2_1 > 300) ~= 1e-67`.
 * **OLS** — 6 synthetic data sets × 5 covariance types against statsmodels 0.15.0: coefficients, standard errors, t/z, p-values, confidence intervals, F, R², AIC, BIC, log-likelihood, and condition number within a relative `1e-9`, plus Wald F checks on `small20`.
 * **WLS** — 4 data sets × 5 covariance types against statsmodels 0.15.0 (including `examples/wage.csv` with `educ` weights, missing weights, no-intercept, and implicit-intercept designs) within a relative `1e-9`, verified in both API and JSON outputs.
-* **HAC** — OLS on `small20`, `ar1_100`, and `examples/wage.csv`, and WLS on `examples/wage.csv` with `educ` weights at 1, 2, and 4 lags against statsmodels 0.15.0 within a relative `1e-9`.
+* **HAC** — OLS on `small20`, `ar1_100`, and `examples/wage.csv`, and WLS on `examples/wage.csv` with `educ` weights across explicit lags (0–24) and statsmodels default `maxlags=None` (checked via full `cov_params` matrices and CLI default lag resolution) against statsmodels 0.15.0 within a relative `1e-9`.
 * **Diagnostics** — Breusch-Pagan, White (including duplicate product columns), Goldfeld-Quandt, Durbin-Watson, Breusch-Godfrey (1–10 lags), VIF, Jarque-Bera, and full leave-one-out influence tables against statsmodels within `1e-9`.
 * **Ramsey RESET** — F and Wald chi-square results against statsmodels 0.15.0 `linear_reset` (`test_type="fitted"`, nonrobust, powers 2, 3, 4) across four data sets within a relative `1e-9`.
 * **Chow** — 12 cases across four data sets within a relative `1e-9` against pooled/separate statsmodels 0.15.0 fits and `scipy.stats.f.sf`.

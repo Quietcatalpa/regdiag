@@ -115,8 +115,31 @@ test "leverages sum to the number of coefficients" {
 ///|
 test "Wald F preserves explicit constraint order" {
   let (m, _) = @regdiag.Ols::from_frame(data_small20(), "y", ["x1", "x2"])
-  assert_eq(m.wald_f([1, 2], HC3), (132.87864135346564, 4.185993372687457e-11))
-  assert_eq(m.wald_f([2, 1], HC3), (132.87864135346567, 4.185993372687457e-11))
+  let want_f = 132.87864135346564
+  let want_p = 4.185993372687457e-11
+  let (f12, p12) = m.wald_f([1, 2], HC3)
+  let (f21, p21) = m.wald_f([2, 1], HC3)
+  check_vec(
+    "wald_f [1, 2]",
+    [f12, p12],
+    [want_f, want_p],
+    tol=1.0e-12,
+    relative_floor=0.0,
+  )
+  check_vec(
+    "wald_f [2, 1]",
+    [f21, p21],
+    [want_f, want_p],
+    tol=1.0e-12,
+    relative_floor=0.0,
+  )
+  check_vec(
+    "wald_f order invariance",
+    [f21, p21],
+    [f12, p12],
+    tol=1.0e-12,
+    relative_floor=0.0,
+  )
 }
 
 ///|

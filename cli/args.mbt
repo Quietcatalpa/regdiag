@@ -179,18 +179,34 @@ fn Request::csv_columns(self : Request) -> Array[String] {
 }
 
 ///|
+fn parse_bounded_int(
+  arg : String,
+  option~ : String,
+  min~ : Int32,
+  kind~ : String,
+) -> Int32 raise CliError {
+  let msg = "\{option} requires \{kind}, got \"\{arg}\""
+  let parsed = @string.parse_int(arg[:], radix=10) catch {
+    _ => raise Usage(msg)
+  }
+  if parsed < min || arg.contains("_") {
+    raise Usage(msg)
+  }
+  parsed
+}
+
+///|
 fn parse_hac_lags(arg : String?, robust : String?) -> UInt32? raise CliError {
   guard arg is Some(value) else { return None }
   if robust.map(s => s.to_lower()) != Some("hac") {
     raise Usage("--hac-lags requires --robust hac")
   }
-  let msg = "--hac-lags requires a nonnegative integer, got \"\{value}\""
-  let lags = @string.parse_int(value[:], radix=10) catch {
-    _ => raise Usage(msg)
-  }
-  if lags < 0 || value.contains("_") {
-    raise Usage(msg)
-  }
+  let lags = parse_bounded_int(
+    value,
+    option="--hac-lags",
+    min=0,
+    kind="a nonnegative integer",
+  )
   Some(lags.reinterpret_as_uint())
 }
 
@@ -264,12 +280,5 @@ fn parse_positive_integer(
   option : String,
 ) -> Int32? raise CliError {
   guard value is Some(arg) else { return None }
-  let msg = "\{option} requires a positive integer, got \"\{arg}\""
-  let parsed = @string.parse_int(arg[:], radix=10) catch {
-    _ => raise Usage(msg)
-  }
-  if parsed < 1 || arg.contains("_") {
-    raise Usage(msg)
-  }
-  Some(parsed)
+  Some(parse_bounded_int(arg, option~, min=1, kind="a positive integer"))
 }

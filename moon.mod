@@ -18,7 +18,7 @@ keywords = [
   "diagnostics",
 ]
 
-description = "OLS/2SLS regression diagnostics for MoonBit: robust (HC0-HC3) standard errors, heteroskedasticity, autocorrelation, collinearity and influence diagnostics, checked against statsmodels."
+description = "OLS, WLS, and 2SLS regression diagnostics for MoonBit: robust (HC0-HC3) and Newey-West (HAC) standard errors, heteroskedasticity, autocorrelation, Chow structural break, collinearity, and influence diagnostics, checked against statsmodels."
 
 import {
   "moonbitlang/x@0.5.10",

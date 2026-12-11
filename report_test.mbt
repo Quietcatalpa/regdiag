@@ -468,8 +468,14 @@ test "fmt_fixed and summary handle infinities, extreme alpha, and wide names" {
   let df_const = @data.parse_csv("y\n1\n2\n3\n4")
   let (m_const, _) = @regdiag.Ols::from_frame(df_const, "y", [])
   let extreme_text = m_const.summary(alpha=1.0e-11)
-  assert_true(extreme_text.contains("Confidence level:"))
-  assert_true(extreme_text.contains("No diagnostic flags a problem at the"))
+  let pct_alpha = (100.0 * 1.0e-11).to_string()
+  assert_false(pct_alpha == "0")
+  assert_true(extreme_text.contains("Confidence level: 99.999999999%\n"))
+  assert_true(
+    extreme_text.contains(
+      "  No diagnostic flags a problem at the \{pct_alpha}% level.\n",
+    ),
+  )
 
   let df_wide = @data.parse_csv(
     "y,very_long_predictor_name\n1,1\n3,2\n4,3\n8,4\n9,5\n12,6\n",
@@ -477,7 +483,31 @@ test "fmt_fixed and summary handle infinities, extreme alpha, and wide names" {
   let (m_wide, _) = @regdiag.Ols::from_frame(df_wide, "y", [
     "very_long_predictor_name",
   ])
-  assert_true(m_wide.summary().contains("very_long_predictor_name"))
+  assert_true(
+    m_wide
+    .summary()
+    .contains(
+      "\nvery_long_predictor_name      2.200000      0.174574     12.602083",
+    ),
+  )
+}
+
+///|
+test "intercept-only OLS to_json encodes undefined F statistics as null and valid JSON" {
+  let df = @data.parse_csv("y\n1\n2\n3\n4")
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", [])
+  for cov in [@regdiag.CovType::NonRobust, @regdiag.CovType::HC3] {
+    let encoded = m.to_json(cov~).stringify()
+    guard @json.parse(encoded) is Object(parsed) else {
+      fail("expected JSON object")
+    }
+    assert_eq(parsed.get("dependent"), Some(Json::string("y")))
+    assert_eq(parsed.get("fvalue"), Some(Json::null()))
+    assert_eq(parsed.get("f_pvalue"), Some(Json::null()))
+    guard parsed.get("nobs") is Some(Number(4.0, ..)) else {
+      fail("expected nobs = 4")
+    }
+  }
 }
 
 ///|

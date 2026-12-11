@@ -614,7 +614,7 @@ test "golden WLS {name.removeprefix('wls_')} {sm_cov}" {{
 
 
 # ---------------------------------------------------------------- HAC
-def hac_case(name, ds, weight, lags, result):
+def hac_case(name, ds, weight, lags, result, label=None):
     ci = reference_intervals(result, 0.05)
     columns = dict(coef=result.params, std_err=result.bse,
                    stat=result.tvalues, pvalue=result.pvalues,
@@ -636,17 +636,50 @@ def hac_case(name, ds, weight, lags, result):
     {args}, {intercept}, {cov},
 {checks}
     fvalue={mbt_float(result.fvalue)}, f_pvalue={mbt_float(result.f_pvalue)}, relative_floor=0.0,
-  )"""
+  )
+  let m = fit_frame({args}, {intercept})
+  check_vec("cov_params", m.cov_params({cov}).data, {mbt_floats(covariance.ravel())}, relative_floor=0.0)"""
     else:
         rows = ", ".join(mbt_floats(row) for row in np.column_stack(list(columns.values())))
         fit = [result.rsquared, result.rsquared_adj, result.fvalue, result.f_pvalue]
         code = f"""  let (m, _) = @regdiag.Wls::from_frame({args}, "{weight}", intercept={intercept})
   check_wls_golden(m, {cov}, [{rows}], {mbt_floats(covariance.ravel())}, {mbt_floats(fit)})"""
     model = "WLS" if weight is not None else "OLS"
+    title_lags = f"{lags} lags" if label is None else label
     return payload, f"""
 ///|
-test "golden {model} {name} HAC {lags} lags" {{
+test "golden {model} {name} HAC {title_lags}" {{
 {code}
+}}
+"""
+
+
+def hac_cli_default_test(name, ds, weight, lags):
+    model = "WLS" if weight is not None else "OLS"
+    args = [
+        "--data", "d.csv", "--y", ds["y"], "--x", ",".join(ds["x"]),
+        "--robust", "hac",
+    ]
+    if not ds["intercept"]:
+        args.append("--no-intercept")
+    if weight is not None:
+        args.extend(["--weights", weight])
+    args_lit = mbt_strings(args)
+    if name == "example_wage":
+        setup = "  let csv = hac_example_wage_csv"
+    else:
+        lines = "\n".join("    #|" + line for line in csv_text(ds))
+        setup = f"  let csv =\n{lines}"
+    return f"""
+///|
+test "golden {model} {name} CLI HAC default lags" {{
+{setup}
+  let args = {args_lit}
+  let report = @cli.run(args, _ => csv)
+  assert_true(
+    report.contains("Coefficient covariance: HAC (Newey-West, {lags} lags)\\n"),
+  )
+  assert_eq(report, @cli.run(args + ["--hac-lags", "{lags}"], _ => csv))
 }}
 """
 
@@ -656,19 +689,38 @@ def gen_hac():
 
     existing = datasets()
     wage = example_wage()
-    cases = [("small20", existing["small20"], None, (0, 1, 2, 4, 24)),
-             ("ar1_100", existing["ar1_100"], None, (1, 2, 4)),
-             ("example_wage", wage, None, (1, 2, 4)),
-             ("example_wage", wage, "educ", (1, 2, 4))]
+    cases = [("small20", existing["small20"], None, (0, 1, 2, 4, 24, None)),
+             ("ar1_100", existing["ar1_100"], None, (1, 2, 4, None)),
+             ("example_wage", wage, None, (1, 2, 4, None)),
+             ("example_wage", wage, "educ", (1, 2, 4, None))]
     body = []
+    cli_body = []
     for name, ds, weight, lag_counts in cases:
         results = {}
-        for lags in lag_counts:
-            result, _ = sm_fit(ds, "HAC", weight=weight, maxlags=lags)
+        for spec in lag_counts:
+            if spec is None:
+                result, _ = sm_fit(ds, "HAC", weight=weight, maxlags=None)
+                raw_lags = result.cov_kwds.get("maxlags")
+                if raw_lags is None:
+                    lags = int(math.floor(4.0 * (result.nobs / 100.0) ** (2.0 / 9.0)))
+                    explicit, _ = sm_fit(ds, "HAC", weight=weight, maxlags=lags)
+                    np.testing.assert_allclose(
+                        result.cov_params(), explicit.cov_params(), rtol=1e-14, atol=0
+                    )
+                else:
+                    lags = int(raw_lags)
+                key, label = "default", f"default ({lags} lags)"
+            else:
+                lags = spec
+                result, _ = sm_fit(ds, "HAC", weight=weight, maxlags=lags)
+                assert result.cov_kwds["maxlags"] == lags
+                key, label = str(lags), None
             assert not result.use_t and not result.cov_kwds["use_correction"]
             assert result.cov_kwds["weights_func"].__name__ == "weights_bartlett"
-            results[str(lags)], code = hac_case(name, ds, weight, lags, result)
+            results[key], code = hac_case(name, ds, weight, lags, result, label=label)
             body.append(code)
+            if spec is None:
+                cli_body.append(hac_cli_default_test(name, ds, weight, lags))
         model = "wls" if weight is not None else "ols"
         write_json("hac", f"{model}_{name}", dict(
             statsmodels=statsmodels.__version__, scipy=scipy.__version__,
@@ -677,7 +729,18 @@ def gen_hac():
     path = ROOT / "hac_golden_gen_test.mbt"
     path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
     print("wrote", path.relative_to(ROOT))
-    return len(body)
+    wage_lines = "\n".join(
+        "  #|" + line for line in EXAMPLE_WAGE_CSV.read_text(encoding="utf-8").splitlines()
+    )
+    cli_header = f"""{HEADER}
+///|
+let hac_example_wage_csv : String =
+{wage_lines}
+"""
+    cli_path = ROOT / "cli" / "hac_golden_gen_test.mbt"
+    cli_path.write_text(cli_header + "".join(cli_body), encoding="utf-8", newline="\n")
+    print("wrote", cli_path.relative_to(ROOT))
+    return len(body) + len(cli_body)
 
 
 # ---------------------------------------------------------------- specification

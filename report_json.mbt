@@ -14,15 +14,20 @@ fn json_coefficients(coefficients : Array[Coefficient]) -> Json {
 }
 
 ///|
+fn json_number_or_null(value : Double) -> Json {
+  if value.is_nan() || value.is_inf() {
+    Json::null()
+  } else {
+    Json::number(value)
+  }
+}
+
+///|
 fn finding_to_json(f : Finding) -> Json {
   {
     "test": Json::string(f.name),
     "statistic": Json::string(f.statistic),
-    "pvalue": if f.pvalue.is_nan() {
-      Json::null()
-    } else {
-      Json::number(f.pvalue)
-    },
+    "pvalue": json_number_or_null(f.pvalue),
     "flagged": Json::boolean(f.flagged),
     "advice": Json::string(f.conclusion()),
   }
@@ -45,6 +50,7 @@ fn chow_to_json(result : ChowTest, sort_name : String?) -> Json {
 ///
 /// Accepts `cov` (default `NonRobust`), `y_name` (default `"y"`), `gq_sort`,
 /// `bg_lags`, `chow_break`, `chow_sort`, and `alpha` (default `0.05`).
+/// Undefined fit statistics are encoded as JSON `null`.
 /// Raises `RegError::Shape` unless `0 < alpha < 1`, or `RegError` from a
 /// requested Chow test.
 ///
@@ -80,15 +86,15 @@ pub fn Ols::to_json(
     "covariance": Json::string(cov.label()),
     "alpha": Json::number(alpha),
     "coefficients": json_coefficients(self.coefficient_rows(cov, alpha)),
-    "rsquared": Json::number(self.rsquared()),
-    "rsquared_adj": Json::number(self.rsquared_adj()),
-    "fvalue": Json::number(self.fvalue(cov)),
-    "f_pvalue": Json::number(self.f_pvalue(cov)),
-    "llf": Json::number(self.llf()),
-    "aic": Json::number(self.aic()),
-    "bic": Json::number(self.bic()),
-    "durbin_watson": Json::number(self.durbin_watson()),
-    "condition_number": Json::number(self.condition_number()),
+    "rsquared": json_number_or_null(self.rsquared()),
+    "rsquared_adj": json_number_or_null(self.rsquared_adj()),
+    "fvalue": json_number_or_null(self.fvalue(cov)),
+    "f_pvalue": json_number_or_null(self.f_pvalue(cov)),
+    "llf": json_number_or_null(self.llf()),
+    "aic": json_number_or_null(self.aic()),
+    "bic": json_number_or_null(self.bic()),
+    "durbin_watson": json_number_or_null(self.durbin_watson()),
+    "condition_number": json_number_or_null(self.condition_number()),
     "diagnostics": Json::array(diags),
   }
   if gq_sort is Some(column) {
@@ -133,13 +139,6 @@ pub fn Wls::to_json(
   y_name~ : String = "y",
   alpha~ : Double = default_alpha,
 ) -> Json raise RegError {
-  let statistic = (value : Double) => {
-    if value.is_nan() || value.is_inf() {
-      Json::null()
-    } else {
-      Json::number(value)
-    }
-  }
   {
     "dependent": Json::string(y_name),
     "method": Json::string("WLS"),
@@ -148,10 +147,10 @@ pub fn Wls::to_json(
     "covariance": Json::string(cov.label()),
     "alpha": Json::number(alpha),
     "coefficients": json_coefficients(self.coefficient_rows(cov, alpha)),
-    "rsquared": statistic(self.rsquared()),
-    "rsquared_adj": statistic(self.rsquared_adj()),
-    "fvalue": statistic(self.fvalue(cov)),
-    "f_pvalue": statistic(self.f_pvalue(cov)),
+    "rsquared": json_number_or_null(self.rsquared()),
+    "rsquared_adj": json_number_or_null(self.rsquared_adj()),
+    "fvalue": json_number_or_null(self.fvalue(cov)),
+    "f_pvalue": json_number_or_null(self.f_pvalue(cov)),
   }
 }
 

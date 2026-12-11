@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `Ols::goldfeld_quandt` now raises `RegError::Shape("drop must be non-negative")` when `drop < 0` instead of indexing out of bounds when `drop` is negative or paired with `split > n`.
+- `Ols::to_json` now encodes non-finite (`NaN`/`Inf`) fit statistics as JSON `null` (matching `Wls::to_json`), and the CLI clamps default `--robust hac` lags to `(nobs - 1).max(0)`.
+- Expanded HAC golden verification (`maxlags=None` default lag checks across OLS/WLS and CLI, plus full OLS `cov_params` matrices), tightened `report_test.mbt` and `ols_test.mbt` assertions, and updated `README.md` / `moon.mod` metadata.
 
 ## [0.1.0] - 2026-12-11
 

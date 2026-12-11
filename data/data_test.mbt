@@ -257,6 +257,18 @@ test "a requested name must exist in the CSV header" {
 }
 
 ///|
+test "parse_csv preserves RaggedRow and NotNumeric priority before UnknownColumn" {
+  assert_eq(
+    csv_error("y,x\nbad,1", columns=["y", "missing"]),
+    Some(@data.NotNumeric(line=2, column="y", text="bad")),
+  )
+  assert_eq(
+    csv_error("y,x\n1\n", columns=["missing"]),
+    Some(@data.RaggedRow(line=2, fields=1, expected=2)),
+  )
+}
+
+///|
 test "a short record reports its physical line even with selected columns" {
   assert_eq(
     csv_error("y,x,note\r\n1,2,\"first\r\nsecond\"\r\n3,4", columns=["y"]),
