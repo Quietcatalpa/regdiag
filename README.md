@@ -58,7 +58,7 @@ S.E. of regression          4.425915    AIC                          3044.0954
 Sum squared resid         10166.5486    BIC                          3061.1337
 Log likelihood            -1518.0477    Durbin-Watson stat            1.992695
 F-statistic                  39.2209    Prob(F-statistic)             0.000000
-Condition number             3521.73                                          
+Condition number             3521.73
 
 Diagnostics
   Breusch-Pagan (Koenker)     LM = 47.335, df = 3, p = 0.0000
@@ -84,7 +84,7 @@ Conclusions
   It accepts `0 < A < 1` and defaults to `0.05` (95% confidence intervals).
 * `--gq-sort VAR` runs the one-sided Goldfeld-Quandt test for increasing variance after sorting
   by `VAR`, which must be listed in `--x`. The report shows F, both degrees of freedom, and the
-  p-value. It highlights the test in red and gives a recommendation when `p < alpha`.
+  p-value. The conclusions include a recommendation when `p < alpha`.
 * `--bg-lags N` uses `N` lags for Breusch-Godfrey. `N` must be a positive integer and leave residual
   degrees of freedom in the auxiliary regression. The default is `min(10, n / 5)` using integer division.
 
@@ -100,6 +100,135 @@ F, with a warning below 10. Its JSON report includes `first_stage`.
 
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
 the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
+
+## Tutorial: diagnosing a regression step by step / 教程：一步步做完一次回归诊断
+
+Run these commands in the same PowerShell session from the repository root. The model explains
+`wage` using `educ`, `exper` and `expersq` (experience squared), with an intercept and the default
+5% significance level.
+
+### 1. Fit OLS
+
+```powershell
+$env:Path = "$env:USERPROFILE\.moon\bin;$env:Path"
+$ols = moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --bg-lags 2
+$ols | Select-String '^(Dependent Variable|Method|Included observations|Missing values|Coefficient covariance|Variable |const |educ |exper |expersq |R-squared)'
+```
+
+```text
+Dependent Variable: wage
+Method: Least Squares
+Included observations: 523
+Missing values: 3 of 526 rows dropped for missing values (wage: 2, educ: 1)
+Coefficient covariance: nonrobust
+Variable           Coefficient    Std. Error   t-Statistic     Prob.      CI Lower      CI Upper
+const                -2.620958      0.928654     -2.822320    0.0050     -4.445340     -0.796575
+educ                  0.614569      0.060693     10.125861    0.0000      0.495335      0.733803
+exper                 0.178991      0.061310      2.919456    0.0037      0.058545      0.299437
+expersq              -0.003451      0.001473     -2.342617    0.0195     -0.006346     -0.000557
+R-squared                   0.184812    Mean dependent var            6.936711
+```
+
+OLS uses the 523 complete records and explains about 18.5% of the in-sample variation in `wage`.
+At the same `exper`, a one-unit increase in `educ` is associated with a fitted wage increase of 0.614569.
+
+### 2. Check for heteroskedasticity with White and Breusch–Pagan
+
+```powershell
+$ols | Select-String '^  (Breusch-Pagan|White)'
+```
+
+```text
+  Breusch-Pagan (Koenker)     LM = 47.335, df = 3, p = 0.0000
+  White                       LM = 54.949, df = 8, p = 0.0000
+```
+
+Both p-values round to `0.0000`, so both tests reject constant error variance at 5%. The White test
+can also respond to misspecification of the regression model.
+
+### 3. Compare HC3 and classical standard errors
+
+```powershell
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --bg-lags 2 --robust hc3 | Select-String '^(Coefficient covariance|Variable |educ |exper )'
+```
+
+```text
+Coefficient covariance: HC3 (heteroskedasticity-robust)
+Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
+educ                  0.614569      0.065634      9.363518    0.0000      0.485627      0.743510
+exper                 0.178991      0.054210      3.301816    0.0010      0.072493      0.285489
+```
+
+The coefficient estimates are identical and the report now uses z statistics. Compared with step 1,
+the standard error rises from 0.060693 to 0.065634 for `educ` and falls from 0.061310 to 0.054210 for `exper`.
+
+### 4. Check residual autocorrelation with Durbin–Watson and Breusch–Godfrey
+
+```powershell
+$ols | Select-String '^  (Durbin-Watson|Breusch-Godfrey)'
+```
+
+```text
+  Durbin-Watson               d = 1.9927, 5% bounds 1.845 / 1.868
+  Breusch-Godfrey (2 lags)    LM = 0.120, lags = 2, p = 0.9419
+```
+
+DW falls between `d_U` and `4 - d_U`, and the two-lag BG p-value is 0.9419, so neither test flags
+autocorrelation at 5% in this row order. The synthetic wage records illustrate the output, while
+serial-correlation tests in practice rely on a meaningful order for the observations.
+
+### 5. Inspect VIF and the condition number
+
+```powershell
+$ols | Select-String '^(Condition number|  Largest VIF)'
+```
+
+```text
+Condition number             3521.73
+  Largest VIF                 14.57 (expersq)
+```
+
+The `expersq` VIF exceeds the rule-of-thumb threshold of 10, indicating that the other predictors
+explain much of its variation. The condition number describes the whole design matrix and is
+sensitive to both near collinearity and the scale of its columns.
+
+### 6. Find influential observations with Cook's distance and DFBETAS
+
+The report shows the Cook's distance screen. The runnable example uses `Ols::influence()` to find
+the largest Cook's distance and print the DFBETAS for that observation.
+
+```powershell
+$ols | Select-String "^  Cook's distance"
+moon run --frozen examples/wage_influence
+```
+
+```text
+  Cook's distance > 4/n       24 observations: 31, 40, 47, 68, 70, 85, 98, 142, ...
+Largest Cook's D: data row 394, D = 0.050913 (4/n = 0.007648)
+DFBETAS at that row (2/sqrt(n) = 0.087454)
+  const: -0.326133
+  educ: 0.345709
+  exper: 0.096390
+  expersq: -0.050350
+```
+
+Cook's distance flags 24 observations above `4/n`, with the largest at original data row 394
+(counting from 1 and excluding the CSV header). Its absolute DFBETAS exceed `2/sqrt(n)` for
+`const`, `educ` and `exper`, so inspect that record and compare a fit with it left out.
+
+### 7. Check functional form with Ramsey RESET
+
+```powershell
+$ols | Select-String '^(  Ramsey RESET|  - Ramsey RESET)'
+```
+
+```text
+  Ramsey RESET                F(2, 517) = 2.610, p = 0.0745
+  - Ramsey RESET (p = 0.0745): fail to reject the specified functional form at the 5% level
+```
+
+RESET tests whether squared and cubed fitted values add explanatory power to the original regression.
+The reported nonrobust F test gives `p = 0.0745`, so it fails to reject the specified form at 5%.
 
 ## Weighted least squares
 
@@ -156,14 +285,15 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `m.params`, `m.resid`, `m.fitted`, `m.leverage` | estimates and per-observation values |
 | `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
 | `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t with residual degrees of freedom |
-| `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()`, `condition_number()` | summary statistics |
+| `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()` | summary statistics |
 | `m.breusch_pagan(robust=true)`, `m.white()` | heteroskedasticity LM tests (χ² and F forms) |
 | `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
 | `m.durbin_watson()`, `m.durbin_watson_test(alpha=0.05)` | DW statistic, exact bounds d_L / d_U and the decision |
 | `m.breusch_godfrey(nlags=)` | autocorrelation LM test |
 | `m.ramsey_reset(power=3)` | fitted-value RESET with nonrobust F and Wald χ² forms (`power` from 2 to 10) |
-| `m.vif()`, `m.jarque_bera()` | collinearity and normality |
-| `m.influence()` | leverage, studentised residuals, Cook's D (+ p), DFFITS, DFBETAS |
+| `m.vif()`, `m.condition_number()` | per-column variance inflation factors and the condition number of the design matrix |
+| `m.jarque_bera()` | residual normality test |
+| `m.influence()` | leverage, studentised residuals, Cook's D (`cooks_d[i]`), its p-value, DFFITS and per-coefficient DFBETAS (`dfbetas[i][j]`). Use `cc.kept[i] + 1` for the original one-based data row |
 | `m.wald_f(idx, cov)` | joint test that chosen coefficients are zero |
 | `Iv2sls::from_frame(df, y, exog=, endog=, instruments=)` | 2SLS with first-stage F per endogenous regressor |
 | `dw_critical_bounds(n, k', alpha=0.05)` | Durbin-Watson critical values for any n and k' |
@@ -202,6 +332,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
 `testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 263 tests in total.
+The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
   χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as

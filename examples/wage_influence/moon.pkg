@@ -1,0 +1,7 @@
+import {
+  "Quietcatalpa/regdiag",
+  "Quietcatalpa/regdiag/data",
+  "moonbitlang/x/fs",
+}
+
+pkgtype(kind: "executable")
