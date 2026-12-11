@@ -2,7 +2,7 @@
 pub let usage : String =
   #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
   #|               [--robust hc0|hc1|hc2|hc3|hac] [--hac-lags N]
-  #|               [--alpha A] [--no-intercept] [--json]
+  #|               [--alpha A] [--no-intercept] [--json] [--na TOKENS]
   #|               [--weights VAR]   (WLS)
   #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
   #|               [--chow-break N [--chow-sort VAR]]   (OLS only)
@@ -21,13 +21,14 @@ pub let usage : String =
   #|--chow-sort VAR orders those observations by a variable from --x.
   #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
   #|missing value in any model variable are dropped and reported.
+  #|--na TOKENS replaces the default missing markers with a comma-separated list.
 
 ///|
-fn list(s : String) -> Array[String] {
+fn list(s : String, keep_empty~ : Bool = false) -> Array[String] {
   s
   .split(",")
   .map(v => v.trim().to_owned())
-  .filter(v => v.length() > 0)
+  .filter(v => keep_empty || v.length() > 0)
   .collect()
 }
 
@@ -63,7 +64,7 @@ priv enum ModelRequest {
     chow_sort~ : Int32?,
   )
   Wls(weight_name~ : String, raw_robust~ : String?)
-  Iv(endogenous_names~ : Array[String], raw_instruments~ : String?)
+  Iv(endogenous_names~ : Array[String], instruments~ : Array[String]?)
 }
 
 ///|
@@ -71,6 +72,7 @@ priv struct Request {
   path : String
   y : String
   xs : Array[String]
+  na_values : Array[String]?
   intercept : Bool
   alpha : Double?
   hac_lags : UInt32?
@@ -115,6 +117,9 @@ fn scan_args(argv : Array[String]) -> ScannedArgs raise CliError {
         if a == "--chow-sort" && missing_value {
           raise Usage("--chow-sort requires a variable from --x")
         }
+        if a == "--na" && (missing_value || argv[i + 1] == "-h") {
+          raise Usage("--na requires a comma-separated list of missing markers")
+        }
         if !a.has_prefix("--") || i + 1 >= argv.length() {
           raise Usage("unexpected argument \"\{a}\"\n" + usage)
         }
@@ -127,7 +132,7 @@ fn scan_args(argv : Array[String]) -> ScannedArgs raise CliError {
 }
 
 ///|
-fn required_option(value : String?, name : String) -> String raise CliError {
+fn[T] required_option(value : T?, name : String) -> T raise CliError {
   match value {
     Some(v) => v
     None => raise Usage("--\{name} is required\n" + usage)
@@ -143,6 +148,7 @@ fn prepare_request(
   let path = required_option(opts.get("data"), "data")
   let y = required_option(opts.get("y"), "y")
   let xs = list(required_option(opts.get("x"), "x"))
+  let na_values = opts.get("na").map(arg => list(arg, keep_empty=true))
   let intercept = !no_intercept
   let alpha = match opts.get("alpha") {
     Some(arg) => Some(parse_alpha(arg))
@@ -151,7 +157,18 @@ fn prepare_request(
   let model = prepare_model(opts, xs, intercept)
   let hac_lags = parse_hac_lags(opts.get("hac-lags"), opts.get("robust"))
   let format = if json { OutputFormat::Json } else { OutputFormat::Text }
-  { path, y, xs, intercept, alpha, hac_lags, format, model, }
+  { path, y, xs, na_values, intercept, alpha, hac_lags, format, model, }
+}
+
+///|
+fn Request::csv_columns(self : Request) -> Array[String] {
+  let columns = [self.y] + self.xs
+  match self.model {
+    Ols(..) => columns
+    Wls(weight_name~, ..) => columns + [weight_name]
+    Iv(endogenous_names~, instruments~) =>
+      columns + endogenous_names + instruments.unwrap_or([])
+  }
 }
 
 ///|
@@ -201,7 +218,10 @@ fn prepare_model(
     if raw_robust is Some(_) {
       raise Usage("--robust is not supported for 2SLS")
     }
-    return Iv(endogenous_names=list(names), raw_instruments~)
+    return Iv(
+      endogenous_names=list(names),
+      instruments=raw_instruments.map(raw => list(raw)),
+    )
   }
   if break_arg is None && chow_var is Some(_) {
     raise Usage("--chow-sort requires --chow-break")

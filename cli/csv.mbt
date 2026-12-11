@@ -1,10 +1,11 @@
 ///|
 fn read_frame(
-  path : String,
+  request : Request,
   read_file : (String) -> String raise,
 ) -> @data.DataFrame raise CliError {
+  let { path, na_values, .. } = request
   let text = read_file(path) catch { _ => raise Usage("cannot read \{path}") }
-  @data.parse_csv(text) catch {
+  @data.parse_csv(text, na_values?, columns=request.csv_columns()) catch {
     @data.NotNumeric(line~, column~, text~) =>
       raise Usage(
         "line \{line}: \"\{text}\" in column \{column} is not a number",

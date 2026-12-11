@@ -335,7 +335,7 @@ test "errors are explained" {
       #|error: --y is required
       #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
       #|               [--robust hc0|hc1|hc2|hc3|hac] [--hac-lags N]
-      #|               [--alpha A] [--no-intercept] [--json]
+      #|               [--alpha A] [--no-intercept] [--json] [--na TOKENS]
       #|               [--weights VAR]   (WLS)
       #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
       #|               [--chow-break N [--chow-sort VAR]]   (OLS only)
@@ -354,6 +354,7 @@ test "errors are explained" {
       #|--chow-sort VAR orders those observations by a variable from --x.
       #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
       #|missing value in any model variable are dropped and reported.
+      #|--na TOKENS replaces the default missing markers with a comma-separated list.
     ),
   )
 }
@@ -619,4 +620,77 @@ test "CLI uses last option values and consumes option-like values" {
   )
   assert_eq(result, expected)
   assert_eq(paths, ["d.csv"])
+}
+
+///|
+test "CLI imports an Excel-style export with text outside the model columns" {
+  let exported = csv
+    .split("\n")
+    .map(row => row.to_owned() + ",\"note, \"\"text\"\"\"")
+    .collect()
+    .join("\r\n")
+  let input = "\u{FEFF}" + exported + "\r\n\r\n"
+  for
+    options in [[], ["--weights", "z"], ["--endog", "x2", "--instruments", "z"]] {
+    let predictors = if options.length() == 4 { "x1" } else { "x1,x2" }
+    let args = ["--data", "d.csv", "--y", "y", "--x", predictors] + options
+    assert_eq(@cli.run(args, _ => input), @cli.run(args, read))
+  }
+}
+
+///|
+test "CLI --na accepts multiple trimmed markers including the empty field" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x", "--na", " .a, -999, "]
+  let report = @cli.run(args, _ => {
+    "y,x\n1,1\n\" .a \",2\n3,\n-999,4\n4,5\n7,6\n8,7"
+  })
+  assert_true(
+    report.contains(
+      "Missing values: 3 of 7 rows dropped for missing values (y: 2, x: 1)",
+    ),
+  )
+  let result = @cli.run(args, _ => "y,x\nNA,1") catch { @cli.Usage(msg) => msg }
+  assert_eq(result, "line 2: \"NA\" in column y is not a number")
+}
+
+///|
+test "CLI --na requires an argument before reading the data" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x", "--na"]
+  for suffix in [[], ["--json"], ["-h"]] {
+    let mut reads = 0
+    let result = @cli.run(args + suffix, _ => {
+      reads += 1
+      csv
+    }) catch {
+      @cli.Usage(msg) => msg
+    }
+    assert_eq(result, "--na requires a comma-separated list of missing markers")
+    assert_eq(reads, 0)
+  }
+}
+
+///|
+test "CLI validates numeric data for weights, endogenous variables and instruments" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x"]
+  for
+    (options, input, column) in [
+      (["--weights", "w"], "y,x,w\n1,2,bad", "w"),
+      (["--endog", "e", "--instruments", "z"], "y,x,e,z\n1,2,bad,4", "e"),
+      (["--endog", "e", "--instruments", "z"], "y,x,e,z\n1,2,3,bad", "z"),
+    ] {
+    let result = @cli.run(args + options, _ => input) catch {
+      @cli.Usage(msg) => msg
+    }
+    assert_eq(result, "line 2: \"bad\" in column \{column} is not a number")
+  }
+}
+
+///|
+test "CLI reports a ragged record even when the missing field is unused" {
+  let result = @cli.run(["--data", "d.csv", "--y", "y", "--x", "x"], _ => {
+    "y,x,note\r\n1,2,\"first\r\nsecond\"\r\n3,4"
+  }) catch {
+    @cli.Usage(msg) => msg
+  }
+  assert_eq(result, "line 4 has 2 fields, expected 3")
 }

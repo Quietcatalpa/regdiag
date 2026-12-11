@@ -75,123 +75,57 @@ fn check_unique(names : Array[String]) -> Unit raise DataError {
 }
 
 ///|
-/// Splits CSV text into records of fields. Handles quoted fields (with `""`
-/// as an escaped quote), commas and line breaks inside quotes, and both
-/// `\n` and `\r\n` line endings. Blank lines are skipped. Returns the fields
-/// with the 1-based line number where each record starts.
-pub fn split_csv(
-  text : String,
-) -> Array[(Int32, Array[String])] raise DataError {
-  let records : Array[(Int32, Array[String])] = []
-  let fields : Array[String] = []
-  let field = StringBuilder()
-  let mut in_quotes = false
-  let mut quote_line = 0
-  let mut line = 1
-  let mut record_line = 1
-  let mut field_started = false
-  let mut prev_quote = false
-  let chars = text.iter().collect()
-  let n = chars.length()
-  let mut k = 0
-  while k < n {
-    let ch = chars[k]
-    if in_quotes {
-      if ch == '"' {
-        if k + 1 < n && chars[k + 1] == '"' {
-          field.write_char('"')
-          k = k + 1
-        } else {
-          in_quotes = false
-          prev_quote = true
-        }
-      } else {
-        if ch == '\n' {
-          line = line + 1
-        }
-        field.write_char(ch)
-      }
-    } else if ch == '"' && !field_started {
-      in_quotes = true
-      quote_line = line
-      field_started = true
-    } else if ch == ',' {
-      fields.push(field.to_string())
-      field.reset()
-      field_started = false
-      prev_quote = false
-    } else if ch == '\n' || ch == '\r' {
-      if ch == '\r' && k + 1 < n && chars[k + 1] == '\n' {
-        k = k + 1
-      }
-      fields.push(field.to_string())
-      field.reset()
-      if !(fields.length() == 1 && fields[0].trim().length() == 0) {
-        records.push((record_line, fields.copy()))
-      }
-      fields.clear()
-      field_started = false
-      prev_quote = false
-      line = line + 1
-      record_line = line
-    } else if prev_quote && ch != ' ' {
-      // text after a closing quote is kept as part of the field
-      field.write_char(ch)
-    } else {
-      field.write_char(ch)
-      if ch != ' ' {
-        field_started = true
-      }
-    }
-    k = k + 1
-  }
-  if in_quotes {
-    raise UnterminatedQuote(line=quote_line)
-  }
-  if field_started ||
-    fields.length() > 0 ||
-    field.to_string().trim().length() > 0 {
-    fields.push(field.to_string())
-    records.push((record_line, fields.copy()))
-  }
-  records
-}
-
-///|
 /// Parses CSV text with a header line into a numeric table.
+/// `na_values` replaces the default markers and matches trimmed cell text.
+/// With `columns`, only those columns are converted, in header order.
+/// Every record must still match the header width.
 pub fn parse_csv(
   text : String,
   na_values~ : Array[String] = default_na_values,
+  columns? : Array[String],
 ) -> DataFrame raise DataError {
   let records = split_csv(text)
   if records.length() == 0 {
     raise EmptyInput
   }
-  let names = records[0].1.map(s => s.trim().to_owned())
-  check_unique(names)
-  let ncol = names.length()
-  let nrow = records.length() - 1
-  let values = Array::makei(ncol, _ => FixedArray::make(nrow, 0.0))
-  let missing = Array::makei(ncol, _ => FixedArray::make(nrow, false))
-  for r in 0..<nrow {
-    let (line, fields) = records[r + 1]
-    if fields.length() != ncol {
-      raise RaggedRow(line~, fields=fields.length(), expected=ncol)
+  let header = records[0].1.map(s => s.trim().to_owned())
+  check_unique(header)
+  let indices : Array[Int32] = []
+  for c in 0..<header.length() {
+    if columns is Some(selected) && !selected.contains(header[c]) {
+      continue
     }
-    for c in 0..<ncol {
-      let cell = fields[c].trim().to_owned()
+    indices.push(c)
+  }
+  let names = indices.map(c => header[c])
+  let rows = records.length() - 1
+  let values = Array::makei(names.length(), _ => FixedArray::make(rows, 0.0))
+  let missing = Array::makei(names.length(), _ => FixedArray::make(rows, false))
+  for r in 0..<rows {
+    let (line, fields) = records[r + 1]
+    if fields.length() != header.length() {
+      raise RaggedRow(line~, fields=fields.length(), expected=header.length())
+    }
+    for c in 0..<indices.length() {
+      let cell = fields[indices[c]].trim().to_owned()
       if na_values.contains(cell) {
         missing[c][r] = true
         values[c][r] = @double.not_a_number
       } else {
-        let v = parse_number(cell) catch {
+        values[c][r] = parse_number(cell) catch {
           _ => raise NotNumeric(line~, column=names[c], text=cell)
         }
-        values[c][r] = v
       }
     }
   }
-  { names, values, missing, rows: nrow, }
+  if columns is Some(requested) {
+    for name in requested {
+      if !names.contains(name) {
+        raise UnknownColumn(name)
+      }
+    }
+  }
+  { names, values, missing, rows, }
 }
 
 ///|

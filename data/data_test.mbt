@@ -188,3 +188,104 @@ test "listwise deletion reports what it dropped" {
     ),
   )
 }
+
+///|
+fn csv_error(
+  text : String,
+  columns? : Array[String],
+  na_values? : Array[String],
+) -> @data.DataError? {
+  try {
+    ignore(@data.parse_csv(text, columns?, na_values?))
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "trims spaces from quoted and unquoted header names" {
+  let df = @data.parse_csv(" y ,\" x \"\n1,2\n")
+  assert_eq(df.names, ["y", "x"])
+  assert_eq(df.values[1], [2.0])
+  assert_eq(csv_error(" x ,\"x \"\n1,2"), Some(@data.DuplicateColumn("x")))
+}
+
+///|
+test "quoted empty fields are missing even in a one-column file" {
+  let df = @data.parse_csv("y\n\"\"\n\n  \n1\n\"\"\n")
+  assert_eq(df.rows, 3)
+  assert_eq(df.missing[0], [true, false, true])
+}
+
+///|
+test "custom missing markers match trimmed cells exactly and replace defaults" {
+  let df = @data.parse_csv("y,x\r\n\" .a \",1\r\n2,-999\r\n3,\r\n", na_values=[
+    ".a", "-999", "",
+  ])
+  assert_eq(df.missing[0], [true, false, false])
+  assert_eq(df.missing[1], [false, true, true])
+  assert_eq(
+    csv_error("y\nNA\n", na_values=[".a"]),
+    Some(@data.NotNumeric(line=2, column="y", text="NA")),
+  )
+  assert_eq(
+    csv_error("y\n.A\n", na_values=[".a"]),
+    Some(@data.NotNumeric(line=2, column="y", text=".A")),
+  )
+}
+
+///|
+test "parses selected columns in header order and skips conversion of labels" {
+  let df = @data.parse_csv(
+    "\u{FEFF}\" y \",\"x \",\"notes, text\"\r\n\"1.5\",\"2\",\"a \"\"quote\"\"\"\r\n3,-999,\"two\r\nlines\"\r\n\r\n",
+    columns=["x", "y", "x"],
+    na_values=["-999"],
+  )
+  assert_eq(df.names, ["y", "x"])
+  assert_eq(df.values[0], [1.5, 3.0])
+  assert_eq(df.values[1][0], 2.0)
+  assert_eq(df.missing[1], [false, true])
+}
+
+///|
+test "a requested name must exist in the CSV header" {
+  assert_eq(
+    csv_error("y,x\n1,2", columns=["z"]),
+    Some(@data.UnknownColumn("z")),
+  )
+}
+
+///|
+test "a short record reports its physical line even with selected columns" {
+  assert_eq(
+    csv_error("y,x,note\r\n1,2,\"first\r\nsecond\"\r\n3,4", columns=["y"]),
+    Some(@data.RaggedRow(line=4, fields=2, expected=3)),
+  )
+}
+
+///|
+test "an extra field reports its physical line after a blank record" {
+  assert_eq(
+    csv_error("y,x\r\n\r\n1,2,3", columns=["x"]),
+    Some(@data.RaggedRow(line=3, fields=3, expected=2)),
+  )
+}
+
+///|
+test "a nonnumeric selected field names the trimmed column and record line" {
+  assert_eq(
+    csv_error("y, x ,note\r\n1,2,\"first\rsecond\"\r\n3,bad,ignored", columns=[
+      "x",
+    ]),
+    Some(@data.NotNumeric(line=4, column="x", text="bad")),
+  )
+}
+
+///|
+test "unterminated quotes report the opening physical line" {
+  assert_eq(
+    csv_error("y,note\r\n1,\"first\r\nsecond\"\r\n2,\"incomplete\n"),
+    Some(@data.UnterminatedQuote(line=4)),
+  )
+}

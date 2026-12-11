@@ -351,11 +351,34 @@ let (m, cc) = @regdiag.Wls::from_frame(df, "wage", ["educ", "exper", "expersq"],
 println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 ```
 
+## Data format (CSV)
+
+`regdiag` reads UTF-8 CSV tables with `@data.parse_csv` and `--data FILE.csv`.
+
+### Supported
+
+* **Header and whitespace.** The first non-blank record is the header. Leading and trailing whitespace is trimmed from header names (both quoted and unquoted) before duplicate-column checks (`DuplicateColumn`) and column lookup, and from data cells before missing-marker matching and numeric parsing.
+* **UTF-8 BOM.** A leading UTF-8 BOM (`\u{FEFF}`) at the start of the input is stripped; BOM characters later in the file are kept as cell text.
+* **RFC 4180 quoting.** Fields enclosed in `"` may contain commas, doubled quotes (`""` representing a literal `"`), and embedded `LF`, `CR`, or `CRLF` line breaks.
+* **Line endings and blank lines.** `LF` (`\n`), `CRLF` (`\r\n`), and `CR` (`\r`) record endings are supported, with or without a trailing newline. Unquoted blank or whitespace-only lines (anywhere in the file, including at the end of the file) are skipped; quoted empty fields (`""`) are preserved as empty cells.
+* **Missing-value markers.** After trimming, cells matching `""`, `"NA"`, `"N/A"`, `"NaN"`, `"nan"`, `"."`, `"NULL"`, or `"null"` (`@data.default_na_values`) are recorded as missing rather than `0.0`.
+  * Library: `@data.parse_csv(text, na_values=..., columns=...)` replaces the default marker list with `na_values` and, when `columns` is given, converts only those columns (in header order) while still checking every record's field count.
+  * CLI: `--na TOKENS` replaces the default markers with a comma-separated, trimmed list (for example `--na "NA,.,-999,"`). The CLI converts only the columns required by the requested model, so unused text/label columns are ignored unless a row has the wrong number of fields.
+* **Line- and column-aware errors.** Empty or headerless input raises `EmptyInput`; duplicate trimmed headers raise `DuplicateColumn`; missing requested columns raise `UnknownColumn`; unclosed quotes raise `UnterminatedQuote(line~)` at the opening physical line; rows whose field count differs from the header raise `RaggedRow(line~, fields~, expected~)`; and non-numeric cells in converted columns raise `NotNumeric(line~, column~, text~)`.
+
+### Not supported
+
+* **Headerless CSVs.** The first non-blank record is always treated as column names.
+* **Other delimiters, comments, or encodings.** Tabs (`TSV`), semicolons, `#` comment lines, and non-UTF-8 encodings (such as UTF-16 or GBK) are not supported.
+* **Non-finite or formatted numbers.** `inf` and `-inf` raise `NotNumeric`, and `NaN` is accepted only as a missing marker (not a numeric value). Thousands separators (`1,234.56`), currency symbols, and percent signs are not stripped.
+* **Text columns in `DataFrame`.** `DataFrame` stores `Double` values and missing flags only; non-numeric label columns cannot be stored, though they can be skipped via `columns=` or the CLI.
+* **Streaming.** `parse_csv` takes the complete CSV `String` in memory rather than streaming line by line.
+
 ## API at a glance
 
 | Call | What it gives |
 |---|---|
-| `@data.parse_csv(text, na_values=...)` | numeric table; missing cells explicit, bad cells are errors with line and column |
+| `@data.parse_csv(text, na_values=..., columns=...)` | numeric table; missing cells explicit, bad cells are errors with line and column |
 | `df.complete_cases(vars)` | listwise deletion with kept / dropped rows and a per-variable count |
 | `Ols::from_frame(df, y, xs, intercept=true)` / `Ols::fit(y, X, names)` | the fitted model; perfect collinearity raises `Collinear(name)` |
 | `Wls::from_frame(df, y, xs, weight_name, intercept=true)` / `Wls::fit(y, X, weights, names)` | the weighted fit; wrong weight count raises `WeightLength` and nonpositive or nonfinite weights raise `InvalidWeight` |
@@ -420,8 +443,15 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 325 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`, and `tools/gen_csv_golden.py` generates
+`testdata/golden/csv/records.json` and `data/csv_golden_gen_test.mbt` from Python's `csv` module.
+All checks below run under `moon test --frozen`.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
+
+* **CSV parser** — 8 record-splitting fixtures in `data/csv_golden_gen_test.mbt` (quoted commas,
+  escaped quotes, UTF-8 BOM, CRLF, trailing blank lines, embedded CR/LF/CRLF in quotes, quoted
+  empty records, and combined Excel-style inputs) checked against Python's standard `csv.reader`,
+  plus 14 unit tests in `data/data_test.mbt` and CLI tests for `--na` and unused text columns.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
   heteroskedasticity p-values against statsmodels 0.15.0 and SciPy 1.15.3 within a relative 1e-9.
@@ -584,6 +614,9 @@ bounds and the verification method are the author's, and every result is checked
   generator. The test and benchmark sources are MIT-licensed.
 * C. Lanczos (1964) — log-gamma approximation; continued fractions for the incomplete gamma and
   beta functions as in *Numerical Recipes* (re-implemented, not copied).
+* IETF RFC 4180 and Python Software Foundation standard library `csv` module (PSF-2.0) —
+  reference specification and `tools/gen_csv_golden.py` comparison for CSV record splitting and
+  `testdata/golden/csv/records.json` (MIT).
 
 ## License
 

@@ -1,0 +1,203 @@
+[
+  {
+    "name": "quoted comma",
+    "text": "\"a,b\",c\n1,2",
+    "records": [
+      [
+        1,
+        [
+          "a,b",
+          "c"
+        ]
+      ],
+      [
+        2,
+        [
+          "1",
+          "2"
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "escaped quotes",
+    "text": "\"x\"\"y\",\"\"\"\u4e2d\u6587\"\"\"\n1,2",
+    "records": [
+      [
+        1,
+        [
+          "x\"y",
+          "\"\u4e2d\u6587\""
+        ]
+      ],
+      [
+        2,
+        [
+          "1",
+          "2"
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "UTF-8 BOM",
+    "text": "\ufeffy,x\n1,2\n3,4\ufeff",
+    "records": [
+      [
+        1,
+        [
+          "y",
+          "x"
+        ]
+      ],
+      [
+        2,
+        [
+          "1",
+          "2"
+        ]
+      ],
+      [
+        3,
+        [
+          "3",
+          "4\ufeff"
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "CRLF record endings",
+    "text": "y,x\r\n1,2\r\n3,4\r\n",
+    "records": [
+      [
+        1,
+        [
+          "y",
+          "x"
+        ]
+      ],
+      [
+        2,
+        [
+          "1",
+          "2"
+        ]
+      ],
+      [
+        3,
+        [
+          "3",
+          "4"
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "blank lines at end of file",
+    "text": "y,x\n1,2\n\n\n",
+    "records": [
+      [
+        1,
+        [
+          "y",
+          "x"
+        ]
+      ],
+      [
+        2,
+        [
+          "1",
+          "2"
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "CR, LF and CRLF inside quotes",
+    "text": "y,note\r1,\"a\rb\nc\r\nd\"\r2,last",
+    "records": [
+      [
+        1,
+        [
+          "y",
+          "note"
+        ]
+      ],
+      [
+        2,
+        [
+          "1",
+          "a\rb\nc\r\nd"
+        ]
+      ],
+      [
+        6,
+        [
+          "2",
+          "last"
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "quoted empty record",
+    "text": "y\n\"\"\n\n1\n\"\"",
+    "records": [
+      [
+        1,
+        [
+          "y"
+        ]
+      ],
+      [
+        2,
+        [
+          ""
+        ]
+      ],
+      [
+        4,
+        [
+          "1"
+        ]
+      ],
+      [
+        5,
+        [
+          ""
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "BOM, CRLF, spaces, and quotes together",
+    "text": "\ufeff\" y \",\"x \",\"notes, text\"\r\n\"1.5\",\"2\",\"a \"\"quote\"\"\"\r\n3,-999,\"two\r\nlines\"\r\n\r\n",
+    "records": [
+      [
+        1,
+        [
+          " y ",
+          "x ",
+          "notes, text"
+        ]
+      ],
+      [
+        2,
+        [
+          "1.5",
+          "2",
+          "a \"quote\""
+        ]
+      ],
+      [
+        3,
+        [
+          "3",
+          "-999",
+          "two\r\nlines"
+        ]
+      ]
+    ]
+  }
+]

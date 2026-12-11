@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Hardened CSV parsing in `@data.split_csv` and `@data.parse_csv`: supports
+  RFC 4180 quoted fields (embedded commas, `""` escaped quotes, and embedded
+  `CR`/`LF`/`CRLF` line breaks), a leading UTF-8 BOM, `CRLF`/`LF`/`CR` line
+  endings, blank lines at any position including EOF, and trimmed header names
+  before duplicate checks.
+- Added an optional `columns? : Array[String]` parameter to `@data.parse_csv`
+  to convert only the requested columns (in header order) while still
+  validating every row's field count and reporting 1-based physical line
+  numbers and trimmed column names on `RaggedRow`, `NotNumeric`, and
+  `UnterminatedQuote`.
+- Added `--na TOKENS` to the CLI to replace default missing-value markers with a
+  comma-separated, trimmed list, and restricted CLI CSV numeric conversion to
+  the columns used by the requested model.
 - Added `Ols::chow(split=, sort_by=)` to test coefficient equality at a specified
   split. OLS reporting accepts `chow_break=` and `chow_sort=`, and the CLI
   exposes `--chow-break N` and `--chow-sort VAR` for text and JSON reports.

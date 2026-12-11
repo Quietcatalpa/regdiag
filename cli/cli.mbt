@@ -32,7 +32,7 @@ pub fn run(
     return usage
   }
   let request = prepare_request(opts, json~, no_intercept~)
-  let frame = read_frame(request.path, read_file)
+  let frame = read_frame(request, read_file)
   try {
     match request.model {
       Ols(raw_robust~, gq_sort~, bg_lags~, chow_break~, chow_sort~) =>
@@ -41,8 +41,8 @@ pub fn run(
         )
       Wls(weight_name~, raw_robust~) =>
         run_wls(request, frame, weight_name, raw_robust)
-      Iv(endogenous_names~, raw_instruments~) =>
-        run_iv(request, frame, endogenous_names, raw_instruments)
+      Iv(endogenous_names~, instruments~) =>
+        run_iv(request, frame, endogenous_names, instruments)
     }
   } catch {
     Usage(msg) => raise Usage(msg)

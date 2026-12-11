@@ -8,7 +8,7 @@ import {
 // Values
 pub let default_na_values : Array[String]
 
-pub fn parse_csv(String, na_values? : Array[String]) -> DataFrame raise DataError
+pub fn parse_csv(String, na_values? : Array[String], columns? : Array[String]) -> DataFrame raise DataError
 
 pub fn split_csv(String) -> Array[(Int32, Array[String])] raise DataError
 

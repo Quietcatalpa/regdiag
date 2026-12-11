@@ -125,10 +125,10 @@ fn run_iv(
   request : Request,
   frame : @data.DataFrame,
   endogenous_names : Array[String],
-  raw_instruments : String?,
+  instrument_option : Array[String]?,
 ) -> String raise {
   let { y, xs, intercept, alpha, format, .. } = request
-  let instruments = list(required_option(raw_instruments, "instruments"))
+  let instruments = required_option(instrument_option, "instruments")
   let (m, cc) = @regdiag.Iv2sls::from_frame(
     frame,
     y,
