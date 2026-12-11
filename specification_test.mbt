@@ -74,3 +74,30 @@ test "RESET rejects a collinear fitted power and reports still work" {
   assert_false(m.summary().contains("Ramsey RESET"))
   assert_false(m.to_json().stringify().contains("Ramsey RESET"))
 }
+
+///|
+test "RESET rejects zero fitted values and exact zero-residual fits" {
+  let zero_y = @data.DataFrame::from_columns(["y", "x"], [
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+  ])
+  let m0 = fit_frame(zero_y, "y", ["x"], true)
+  try m0.ramsey_reset() catch {
+    @regdiag.Collinear(name) => inspect(name, content="fitted^2")
+    _ => fail("expected Collinear")
+  } noraise {
+    _ => fail("accepted zero fitted values")
+  }
+
+  let exact_df = @data.DataFrame::from_columns(["y", "x"], [
+    [0.0, 2.0, 2.0, 4.0, 6.0, 2.0],
+    [0.0, 2.0, 2.0, 4.0, 6.0, 2.0],
+  ])
+  let m_exact = fit_frame(exact_df, "y", ["x"], false)
+  try m_exact.ramsey_reset() catch {
+    @regdiag.Shape(msg) => inspect(msg, content="RESET statistic is undefined")
+    _ => fail("expected Shape")
+  } noraise {
+    _ => fail("accepted an undefined RESET statistic")
+  }
+}

@@ -117,3 +117,15 @@ test "OLS report API requires a break when sorting for Chow" {
     _ => fail("accepted Chow sorting without a break")
   }
 }
+
+///|
+test "Chow rejects models with zero coefficients" {
+  let m = @regdiag.Ols::fit([1.0, 2.0], @linalg.Mat::zeros(2, 0), [])
+  try m.chow(split=1) catch {
+    @regdiag.Shape(msg) =>
+      assert_eq(msg, "Chow test requires at least one coefficient")
+    _ => fail("expected Shape")
+  } noraise {
+    _ => fail("accepted a zero-coefficient Chow test")
+  }
+}

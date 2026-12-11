@@ -49,3 +49,35 @@ test "Imhof probabilities match closed forms" {
   let r = @regdiag.quadratic_form_negative_prob([1.0, 1.0, -2.0])
   assert_true((r - (1.0 - 1.0 / 3.0.sqrt())).abs() < 1.0e-9, msg="\{r}")
 }
+
+///|
+test "DW bounds reject nonpositive k_prime and test inconclusive and no-evidence decisions" {
+  let k0 = try {
+    ignore(@regdiag.dw_critical_bounds(20, 0))
+    "ok"
+  } catch {
+    @regdiag.Shape(_) => "Shape"
+    _ => "other"
+  }
+  inspect(k0, content="Shape")
+
+  let (m_small, _) = @regdiag.Ols::from_frame(data_small20(), "y", ["x1", "x2"])
+  inspect(
+    m_small.durbin_watson_test().decision,
+    content="no evidence of positive autocorrelation",
+  )
+
+  let df_inc = @data.DataFrame::from_columns(["y", "x"], [
+    [
+      1.0, 2.0, 0.0, 0.0, -1.0, -2.0, 0.0, 0.0, 0.0, -2.0, -1.0, 0.0, 0.0, 2.0, 1.0,
+    ],
+    [
+      -7.0, -6.0, -5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0,
+      7.0,
+    ],
+  ])
+  let (m_inc, _) = @regdiag.Ols::from_frame(df_inc, "y", ["x"])
+  let dw = m_inc.durbin_watson_test()
+  assert_true(dw.lower <= dw.statistic && dw.statistic <= dw.upper)
+  inspect(dw.decision, content="inconclusive")
+}

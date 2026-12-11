@@ -118,3 +118,49 @@ test "Wald F preserves explicit constraint order" {
   assert_eq(m.wald_f([1, 2], HC3), (132.87864135346564, 4.185993372687457e-11))
   assert_eq(m.wald_f([2, 1], HC3), (132.87864135346567, 4.185993372687457e-11))
 }
+
+///|
+test "Ols::fit checks coefficient name count and covariance metadata" {
+  let x = @linalg.Mat::from_rows([[1.0, 2.0], [1.0, 3.0], [1.0, 4.0]])
+  let r = try {
+    ignore(@regdiag.Ols::fit([1.0, 2.0, 3.0], x, ["const"]))
+    "fitted"
+  } catch {
+    @regdiag.Shape(msg) => msg
+    _ => "other"
+  }
+  assert_eq(r, "1 names for 2 columns")
+  assert_eq(@regdiag.CovType::NonRobust.label(), "nonrobust")
+  assert_eq(@regdiag.CovType::HC0.label(), "HC0")
+  assert_eq(@regdiag.CovType::HC1.label(), "HC1")
+  assert_eq(@regdiag.CovType::HC2.label(), "HC2")
+  assert_eq(
+    @regdiag.CovType::HAC(maxlags=0).label(),
+    "HAC (Newey-West, 0 lags)",
+  )
+  assert_false(@regdiag.CovType::HC0.uses_t())
+  assert_false(@regdiag.CovType::HAC(maxlags=2).uses_t())
+}
+
+///|
+test "exact fit Wald F and non-unit constant column detection" {
+  let df = @data.parse_csv("y,x\n3,1\n5,2\n7,3\n9,4\n")
+  let (exact, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+  let (f, p) = exact.wald_f([1], HC0)
+  assert_true(f.is_nan() && p.is_nan())
+  assert_true(exact.fvalue(HC3).is_nan())
+  assert_true(exact.f_pvalue(HC3).is_nan())
+
+  let scaled_const = @linalg.Mat::from_rows([
+    [2.0, 1.0],
+    [2.0, 2.0],
+    [2.0, 3.0],
+    [2.0, 4.0],
+  ])
+  let m = @regdiag.Ols::fit([1.0, 3.0, 2.0, 5.0], scaled_const, ["c2", "x"])
+  assert_true(m.has_intercept)
+  assert_eq(m.k_constant(), 1)
+
+  let (only_const, _) = @regdiag.Ols::from_frame(df, "y", [])
+  assert_true(only_const.fvalue(HC3).is_nan())
+}

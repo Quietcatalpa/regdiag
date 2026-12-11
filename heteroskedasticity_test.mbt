@@ -51,3 +51,61 @@ test "BP and White statistics do not depend on the units of y" {
   inspect(a.lm_df, content="1")
   inspect(w1.lm_df, content="2")
 }
+
+///|
+test "Goldfeld-Quandt validates negative sort_by, drop, upper bounds, and collinear subsamples" {
+  let df = @data.parse_csv(
+    "y,x\n1,1\n2,1\n3,1\n4,1\n5,2\n6,3\n7,4\n8,5\n9,6\n10,7\n",
+  )
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+  let neg_sort = try {
+    ignore(m.goldfeld_quandt(sort_by=-1))
+    "ok"
+  } catch {
+    @regdiag.Shape(msg) => msg
+    _ => "other"
+  }
+  assert_eq(neg_sort, "sort_by column -1 is not in 0..<2")
+
+  for (split, drop) in [(None, -1), (Some(12), -5)] {
+    let neg_drop = try {
+      ignore(m.goldfeld_quandt(split?, drop~))
+      "ok"
+    } catch {
+      @regdiag.Shape(msg) => msg
+      _ => "other"
+    }
+    assert_eq(neg_drop, "drop must be non-negative")
+  }
+
+  let high_split = try {
+    ignore(m.goldfeld_quandt(split=8, drop=1))
+    "ok"
+  } catch {
+    @regdiag.TooFewObservations(nobs~, k~) => "\{nobs} \{k}"
+    _ => "other"
+  }
+  assert_eq(high_split, "1 2")
+
+  let col_sub = try {
+    ignore(m.goldfeld_quandt(split=4))
+    "ok"
+  } catch {
+    @regdiag.Collinear(name) => name
+    _ => "other"
+  }
+  assert_eq(col_sub, "x")
+}
+
+///|
+test "Goldfeld-Quandt TwoSided handles increasing variance and White drops duplicate binary squares" {
+  let df = @data.parse_csv(
+    "y,x,d\n1.0,1,0\n2.1,2,1\n2.9,3,0\n4.1,4,1\n5.0,5,0\n5.9,6,1\n4.0,7,0\n12.0,8,1\n5.0,9,0\n16.0,10,1\n6.0,11,0\n20.0,12,1\n",
+  )
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x", "d"])
+  let gq = m.goldfeld_quandt(sort_by=1, alternative=TwoSided)
+  assert_true(gq.fvalue > 1.0 && gq.pvalue >= 0.0 && gq.pvalue < 0.05)
+  let w = m.white()
+  // const, x, d, x^2, x*d (d^2 == d is dropped) -> 4 nonconstant terms
+  assert_eq(w.lm_df, 4.0)
+}

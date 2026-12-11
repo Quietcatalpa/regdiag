@@ -456,3 +456,93 @@ test "report retains an unavailable finding for explicitly requested Breusch-God
   assert_false(bg.flagged)
   assert_eq(bg.advice, "")
 }
+
+///|
+test "fmt_fixed and summary handle infinities, extreme alpha, and wide names" {
+  inspect(@regdiag.fmt_fixed(@double.infinity, 2), content="Inf")
+  inspect(@regdiag.fmt_fixed(@double.neg_infinity, 2), content="-Inf")
+  assert_eq(@regdiag.fmt_fixed(1.0e16, 2), 1.0e16.to_string())
+  inspect(@regdiag.fmt_fixed(2.5, 0), content="3")
+  inspect(@regdiag.fmt_fixed(-1.25, 2), content="-1.25")
+
+  let df_const = @data.parse_csv("y\n1\n2\n3\n4")
+  let (m_const, _) = @regdiag.Ols::from_frame(df_const, "y", [])
+  let extreme_text = m_const.summary(alpha=1.0e-11)
+  assert_true(extreme_text.contains("Confidence level:"))
+  assert_true(extreme_text.contains("No diagnostic flags a problem at the"))
+
+  let df_wide = @data.parse_csv(
+    "y,very_long_predictor_name\n1,1\n3,2\n4,3\n8,4\n9,5\n12,6\n",
+  )
+  let (m_wide, _) = @regdiag.Ols::from_frame(df_wide, "y", [
+    "very_long_predictor_name",
+  ])
+  assert_true(m_wide.summary().contains("very_long_predictor_name"))
+}
+
+///|
+test "report handles unavailable Goldfeld-Quandt, robust GQ advice, and omitted default BG" {
+  let df = @data.parse_csv(
+    "y,x\n1,1\n2,1\n3,1\n4,1\n5,1\n6,2\n7,3\n8,4\n9,5\n10,6\n",
+  )
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+  let bad_col = m.diagnose(gq_sort=99)
+  guard bad_col.search_by(f => f.name == "Goldfeld-Quandt (sorted by column 99)")
+    is Some(i_bad) else {
+    fail("missing out-of-range GQ unavailable finding")
+  }
+  assert_true(bad_col[i_bad].statistic.has_prefix("unavailable ("))
+  assert_true(bad_col[i_bad].pvalue.is_nan())
+  guard m.to_json(gq_sort=99) is Object(json_bad) else {
+    fail("expected JSON object")
+  }
+  assert_eq(json_bad.get("gq"), Some(Json::null()))
+
+  let col_sub = m.diagnose(gq_sort=1)
+  guard col_sub.search_by(f => f.name == "Goldfeld-Quandt (sorted by x)")
+    is Some(i_col) else {
+    fail("missing collinear GQ unavailable finding")
+  }
+  assert_eq(
+    col_sub[i_col].statistic,
+    "unavailable (x is collinear in the test regression)",
+  )
+
+  let wage = fit_frame(
+    data_example_wage(),
+    "wage",
+    ["educ", "exper", "expersq"],
+    true,
+  )
+  let robust_gq = wage.diagnose(cov=HC3, gq_sort=1)
+  guard robust_gq.search_by(f => f.name == "Goldfeld-Quandt (sorted by educ)")
+    is Some(i_rob) else {
+    fail("missing robust GQ finding")
+  }
+  assert_true(
+    robust_gq[i_rob].advice.contains("already uses robust HC3 standard errors"),
+  )
+
+  let small_no_const = fit_frame(
+    @data.parse_csv(small_diagnostic_csv),
+    "y",
+    ["x1", "x2", "x3"],
+    false,
+  )
+  let findings_no_const = small_no_const.diagnose()
+  assert_false(findings_no_const.any(f => f.name.has_prefix("Breusch-Godfrey")))
+  assert_true(findings_no_const.any(f => f.name == "Largest VIF"))
+}
+
+///|
+test "2SLS text summary flags weak first-stage instruments" {
+  let (iv, _) = @regdiag.Iv2sls::from_frame(
+    data_iv_weak200(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  let text = iv.summary()
+  assert_true(text.contains("weak instruments for x (F < 10)"))
+}

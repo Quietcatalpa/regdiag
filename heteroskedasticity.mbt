@@ -189,7 +189,7 @@ pub struct GqTest {
 /// sort; without it the data order is used). `split` defaults to `n / 2` and
 /// `drop` to `0`. `alternative` selects `Increasing` (default, `P(F(df1, df2) >
 /// fvalue)` as in statsmodels), `Decreasing`, or `TwoSided`.
-/// Raises `RegError::Shape` if `sort_by` is out of range,
+/// Raises `RegError::Shape` if `sort_by` is out of range or `drop` is negative,
 /// `RegError::TooFewObservations` if either subsample has `<= k` rows, and
 /// `RegError::Collinear` if either subsample is rank-deficient.
 ///
@@ -211,18 +211,22 @@ pub fn Ols::goldfeld_quandt(
   alternative~ : Alternative = Increasing,
 ) -> GqTest raise RegError {
   let n = self.nobs
+  if drop < 0 {
+    raise Shape("drop must be non-negative")
+  }
   let order = self.row_order(sort_by)
   let cut = match split {
     Some(s) => s
     None => n / 2
   }
-  let start2 = cut + drop
-  if cut <= self.k || n - start2 <= self.k {
+  if cut <= self.k || drop >= n - self.k - cut {
+    let nobs2 = if cut >= n { 0 } else { n - cut - drop }
     raise TooFewObservations(
-      nobs=if cut < n - start2 { cut } else { n - start2 },
+      nobs=if cut < nobs2 { cut } else { nobs2 },
       k=self.k,
     )
   }
+  let start2 = cut + drop
   let (y1, x1) = self.subsample(order, 0, cut)
   let m1 = Ols::fit(y1, x1, self.names)
   let (y2, x2) = self.subsample(order, start2, n)

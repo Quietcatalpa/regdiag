@@ -289,3 +289,58 @@ test "unterminated quotes report the opening physical line" {
     Some(@data.UnterminatedQuote(line=4)),
   )
 }
+
+///|
+test "from_columns validates dimensions and unique names" {
+  let empty = @data.DataFrame::from_columns([], [])
+  assert_eq((empty.rows, empty.names.length()), (0, 0))
+  let bad_width = try {
+    ignore(@data.DataFrame::from_columns(["a", "b"], [[1.0]]))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_width, Some(@data.RaggedRow(line=0, fields=1, expected=2)))
+  let bad_len = try {
+    ignore(@data.DataFrame::from_columns(["a", "b"], [[1.0, 2.0], [3.0]]))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_len, Some(@data.RaggedRow(line=1, fields=1, expected=2)))
+  let dup = try {
+    ignore(@data.DataFrame::from_columns(["a", "a"], [[1.0], [2.0]]))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(dup, Some(@data.DuplicateColumn("a")))
+}
+
+///|
+test "blank-only CSV, header-only CSV, unknown missing_count, and all-dropped cases" {
+  assert_eq(csv_error("   \r\n  \n"), Some(@data.EmptyInput))
+  let header_only = @data.parse_csv("y,x\n")
+  assert_eq((header_only.rows, header_only.names), (0, ["y", "x"]))
+  assert_eq(csv_error("y,x\n", columns=["z"]), Some(@data.UnknownColumn("z")))
+  let missing_err = try {
+    ignore(header_only.missing_count("nope"))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(missing_err, Some(@data.UnknownColumn("nope")))
+  let cc = @data.parse_csv("y,x\nNA,1\n2,NA\n").complete_cases(["y", "x"])
+  assert_eq((cc.kept, cc.dropped), ([], [0, 1]))
+  assert_eq(cc.summary(), "2 of 2 rows dropped for missing values (y: 1, x: 1)")
+}
+
+///|
+test "CSV splitter handles spaces around quotes, bare CR at EOF, and CR before unterminated quotes" {
+  assert_eq(@data.split_csv("a,b\n \"1,2\" , \"3\"\"4\"\r"), [
+    (1, ["a", "b"]),
+    (2, [" 1,2 ", " 3\"4"]),
+  ])
+  assert_eq(@data.split_csv("y\n1\n   "), [(1, ["y"]), (2, ["1"])])
+  assert_eq(csv_error("y\r\"1\"\"2"), Some(@data.UnterminatedQuote(line=2)))
+}

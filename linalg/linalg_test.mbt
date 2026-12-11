@@ -203,3 +203,72 @@ test "spd_inverse rejects non-positive-definite input" {
   }
   inspect(r, content="RankDeficient(1)")
 }
+
+///|
+test "Mat constructors and mul_vec handle empty and mismatched shapes" {
+  let empty_rows = @linalg.Mat::from_rows([])
+  assert_eq((empty_rows.rows, empty_rows.cols), (0, 0))
+  let empty_cols = @linalg.Mat::from_columns([])
+  assert_eq((empty_cols.rows, empty_cols.cols), (0, 0))
+  let bad_rows = try {
+    ignore(@linalg.Mat::from_rows([[1.0, 2.0], [3.0]]))
+    "ok"
+  } catch {
+    BadShape(_) => "BadShape"
+    _ => "other"
+  }
+  inspect(bad_rows, content="BadShape")
+  let bad_cols = try {
+    ignore(@linalg.Mat::from_columns([[1.0, 2.0], [3.0]]))
+    "ok"
+  } catch {
+    BadShape(_) => "BadShape"
+    _ => "other"
+  }
+  inspect(bad_cols, content="BadShape")
+  let a = @linalg.Mat::from_rows([[1.0, 2.0], [3.0, 4.0]])
+  let bad_vec = try {
+    ignore(a.mul_vec([1.0]))
+    "ok"
+  } catch {
+    BadShape(_) => "BadShape"
+    _ => "other"
+  }
+  inspect(bad_vec, content="BadShape")
+}
+
+///|
+test "spd_inverse and symmetric_eigenvalues reject non-square and zero-pivot inputs" {
+  let rect = @linalg.Mat::zeros(2, 3)
+  let r1 = try {
+    ignore(@linalg.spd_inverse(rect))
+    "ok"
+  } catch {
+    BadShape(_) => "BadShape"
+    _ => "other"
+  }
+  inspect(r1, content="BadShape")
+  let r2 = try {
+    ignore(
+      @linalg.spd_inverse(@linalg.Mat::from_rows([[0.0, 0.0], [0.0, 1.0]])),
+    )
+    "ok"
+  } catch {
+    RankDeficient(j) => "RankDeficient(\{j})"
+    _ => "other"
+  }
+  inspect(r2, content="RankDeficient(0)")
+  let r3 = try {
+    ignore(@linalg.symmetric_eigenvalues(rect))
+    "ok"
+  } catch {
+    BadShape(_) => "BadShape"
+    _ => "other"
+  }
+  inspect(r3, content="BadShape")
+  let ev = @linalg.symmetric_eigenvalues(
+    @linalg.Mat::from_rows([[-2.0, 1.0], [1.0, 2.0]]),
+  )
+  assert_true(close(ev[0], -5.0.sqrt(), 1.0e-14))
+  assert_true(close(ev[1], 5.0.sqrt(), 1.0e-14))
+}

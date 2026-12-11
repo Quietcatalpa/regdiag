@@ -694,3 +694,65 @@ test "CLI reports a ragged record even when the missing field is unused" {
   }
   assert_eq(result, "line 4 has 2 fields, expected 3")
 }
+
+///|
+test "CLI reports missing required options and trailing flag errors" {
+  assert_true(
+    run(["--y", "y", "--x", "x1"]).has_prefix("error: --data is required\n"),
+  )
+  assert_true(
+    run(["--data", "d.csv", "--y", "y"]).has_prefix("error: --x is required\n"),
+  )
+  assert_true(
+    run(["--data", "d.csv", "--y", "y", "--x"]).has_prefix(
+      "error: unexpected argument \"--x\"\n",
+    ),
+  )
+  assert_eq(
+    run(["--data", "d.csv", "--y", "y", "--x", "x1", "--weights", "   "]),
+    "error: --weights requires a column name",
+  )
+}
+
+///|
+test "CLI translates EmptyInput, DuplicateColumn, UnterminatedQuote, and TooFewObservations" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2"]
+  for
+    (input, expected) in [
+      ("", "d.csv is empty"),
+      ("x,x\n1,2\n", "column x appears twice"),
+      ("y,x1,x2\n1,\"2,3\n", "unterminated quote starting on line 2"),
+      (
+        "y,x1,x2\n1,2,3\n4,5,6\n", "only 2 complete observations for 3 coefficients",
+      ),
+    ] {
+    let message = @cli.run(args, _ => input) catch { @cli.Usage(msg) => msg }
+    assert_eq(message, expected)
+  }
+}
+
+///|
+test "CLI supports hc0, hc2, and 2SLS or GQ with --no-intercept" {
+  let hc0 = run([
+    "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--robust", "hc0",
+  ])
+  assert_true(
+    hc0.contains("Coefficient covariance: HC0 (heteroskedasticity-robust)"),
+  )
+  let hc2 = run([
+    "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--robust", "hc2",
+  ])
+  assert_true(
+    hc2.contains("Coefficient covariance: HC2 (heteroskedasticity-robust)"),
+  )
+  let iv_no_const = run([
+    "--data", "d.csv", "--y", "y", "--x", "x2", "--endog", "x1", "--instruments",
+    "z", "--no-intercept",
+  ])
+  assert_true(iv_no_const.contains("Two-Stage Least Squares"))
+  assert_false(iv_no_const.contains("\nconst "))
+  let gq_no_const = run([
+    "--data", "d.csv", "--y", "y", "--x", "x1", "--no-intercept", "--gq-sort", "x1",
+  ])
+  assert_true(gq_no_const.contains("Goldfeld-Quandt (sorted by x1)"))
+}

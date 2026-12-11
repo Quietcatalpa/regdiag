@@ -42,3 +42,49 @@ test "Breusch-Godfrey argument checks and default lag count" {
   assert_true((f - t * t).abs() < 1.0e-9 * f)
   assert_true(p >= 0.0 && p <= 1.0)
 }
+
+///|
+test "Breusch-Godfrey rejects excessive lags, tiny samples, and zero residuals" {
+  let n = 30
+  let x = FixedArray::makei(n, i => i.to_double())
+  let y = FixedArray::makei(n, i => {
+    (i * 7 % 11).to_double() + 0.5 * i.to_double()
+  })
+  let df = @data.DataFrame::from_columns(["y", "x"], [y, x])
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+  let too_large = try {
+    ignore(m.breusch_godfrey(nlags=28))
+    "ok"
+  } catch {
+    @regdiag.Shape(msg) => msg
+    _ => "other"
+  }
+  assert_eq(too_large, "nlags must be at most 27 for this model")
+
+  let tiny_df = @data.parse_csv("y,x\n1,1\n2,2\n4,3\n3,4\n")
+  let (tiny, _) = @regdiag.Ols::from_frame(tiny_df, "y", ["x"])
+  let tiny_default = try {
+    ignore(tiny.breusch_godfrey())
+    "ok"
+  } catch {
+    @regdiag.Shape(msg) => msg
+    _ => "other"
+  }
+  assert_eq(tiny_default, "nlags must be at least 1")
+
+  let exact_df = @data.parse_csv("y,x\n0,0\n2,2\n2,2\n4,4\n6,6\n2,2\n")
+  let (exact, _) = @regdiag.Ols::from_frame(
+    exact_df,
+    "y",
+    ["x"],
+    intercept=false,
+  )
+  let col_bg = try {
+    ignore(exact.breusch_godfrey(nlags=1))
+    "ok"
+  } catch {
+    @regdiag.Collinear(name) => name
+    _ => "other"
+  }
+  assert_eq(col_bg, "c2")
+}

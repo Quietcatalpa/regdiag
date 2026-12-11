@@ -329,6 +329,16 @@ python tools/gen_golden.py
 moon test --frozen
 ```
 
+### Coverage
+
+Measure line coverage across the core library packages with:
+
+```bash
+moon test --enable-coverage --frozen
+moon coverage analyze --frozen
+moon coverage report
+```
+
 ## Cook's distance screening benchmark
 
 The report scans the fitted rows once, counts distances greater than `4/n`, and keeps the first eight matching rows for display (`O(n)` time, `O(1)` extra space). `Ols::influence()` provides the complete per-observation diagnostics.

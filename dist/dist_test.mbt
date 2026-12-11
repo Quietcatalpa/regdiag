@@ -55,3 +55,48 @@ test "F with one numerator degree of freedom is a squared t" {
     }
   }
 }
+
+///|
+test "negative bounds, f_cdf, reflection gamma, and inverse tails" {
+  let want_lg = @math.ln(2.0 * 3.141592653589793.sqrt())
+  assert_true((@dist.ln_gamma(-0.5) - want_lg).abs() < 1.0e-13)
+  debug_inspect(
+    @dist.gamma_inc(2.0, -1.0),
+    content=(
+      #|(0, 1)
+    ),
+  )
+  debug_inspect(
+    @dist.beta_inc(2.0, 3.0, -0.5),
+    content=(
+      #|(0, 1)
+    ),
+  )
+  debug_inspect(
+    @dist.beta_inc(2.0, 3.0, 1.5),
+    content=(
+      #|(1, 0)
+    ),
+  )
+  inspect(@dist.chi2_sf(-1.0, 3.0), content="1")
+  inspect(@dist.f_cdf(0.0, 2.0, 5.0), content="0")
+  inspect(@dist.f_cdf(-2.0, 2.0, 5.0), content="0")
+  assert_true(
+    (@dist.f_cdf(2.5, 3.0, 10.0) + @dist.f_sf(2.5, 3.0, 10.0) - 1.0).abs() <
+    1.0e-14,
+  )
+  inspect(@dist.normal_isf(0.5), content="0")
+  assert_true(
+    (@dist.normal_isf(0.975) + @dist.normal_isf(0.025)).abs() < 1.0e-12,
+  )
+  assert_true(
+    (@dist.normal_sf(@dist.normal_isf(0.025)) - 0.025).abs() < 1.0e-12,
+  )
+  inspect(@dist.t_isf(0.5, 5.0), content="0")
+  assert_true(
+    (@dist.t_isf(0.975, 5.0) + @dist.t_isf(0.025, 5.0)).abs() < 1.0e-12,
+  )
+  assert_true(
+    (@dist.t_sf(@dist.t_isf(1.0e-6, 1.0), 1.0) - 1.0e-6).abs() < 1.0e-12,
+  )
+}

@@ -143,4 +143,47 @@ test "WLS text omits undefined overall F statistics" {
   assert_true(implicit.fvalue(HC3).is_nan())
   assert_false(implicit.summary(cov=HC3).contains("F-statistic"))
   assert_true(implicit.summary().contains("Prob(F-statistic)"))
+  guard constant.to_json() is Object(cj) else { fail("expected JSON object") }
+  assert_eq(cj.get("fvalue"), Some(Json::null()))
+  assert_eq(cj.get("f_pvalue"), Some(Json::null()))
+  guard implicit.to_json(cov=HC3) is Object(ij) else {
+    fail("expected JSON object")
+  }
+  assert_eq(ij.get("fvalue"), Some(Json::null()))
+  assert_eq(ij.get("f_pvalue"), Some(Json::null()))
+}
+
+///|
+test "WLS checks response shape, propagates fit errors, and maps invalid weight rows" {
+  let x = @linalg.Mat::from_rows([[1.0], [2.0], [3.0]])
+  let shape_err = try {
+    ignore(@regdiag.Wls::fit([1.0, 2.0], x, [1.0, 1.0, 1.0], ["x"]))
+    "ok"
+  } catch {
+    @regdiag.Shape(msg) => msg
+    _ => "other"
+  }
+  assert_eq(shape_err, "y has 2 values but X has 3 rows")
+
+  let df = @data.parse_csv("y,x,w\n1,1,1\nNA,2,1\n3,3,0\n4,4,2\n")
+  let weight_err = try {
+    ignore(@regdiag.Wls::from_frame(df, "y", ["x"], "w"))
+    None
+  } catch {
+    @regdiag.InvalidWeight(row~) => Some(row)
+    _ => None
+  }
+  assert_eq(weight_err, Some(2))
+
+  let col_df = @data.parse_csv(
+    "y,x1,x2,w\n1,1,2,1\n2,2,4,2\n3,3,6,1\n4,4,8,2\n",
+  )
+  let col_err = try {
+    ignore(@regdiag.Wls::from_frame(col_df, "y", ["x1", "x2"], "w"))
+    "ok"
+  } catch {
+    @regdiag.Collinear(name) => name
+    _ => "other"
+  }
+  assert_eq(col_err, "x2")
 }

@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Separated OLS diagnostic orchestration, text formatting, and JSON serialization (`report_findings.mbt`, `report_text.mbt`, `report_json.mbt`, `report_common.mbt`), separated CLI argument parsing, CSV loading, and model dispatch (`cli/args.mbt`, `cli/csv.mbt`, `cli/models.mbt`), unified the Wald F statistic kernel, and made OLS report Cook's distance screening single-pass (`O(n)` time, `O(1)` extra space).
 - Reorganized `README.md` with a table of contents, concise top quick-start layout, API overview table, and deduplicated walkthrough sections.
 
+### Fixed
+
+- `Ols::goldfeld_quandt` now raises `RegError::Shape("drop must be non-negative")` when `drop < 0` instead of indexing out of bounds when `drop` is negative or paired with `split > n`.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
