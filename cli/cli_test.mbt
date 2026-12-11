@@ -373,3 +373,86 @@ test "CLI rejects missing and invalid alpha values" {
     )
   }
 }
+
+///|
+test "CLI reads CSV before validating covariance and required instruments" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1"]
+  for
+    (options, expected) in [
+      (["--robust", "BAD"], "unknown --robust bad; use hc0, hc1, hc2 or hc3"),
+      (
+        ["--weights", "z", "--robust", "BAD"],
+        "unknown --robust bad; use hc0, hc1, hc2 or hc3",
+      ),
+      (["--endog", "x2"], "--instruments is required\n" + @cli.usage),
+    ] {
+    for
+      (input, message) in [
+        ("y,x1\nbad,1", "line 2: \"bad\" in column y is not a number"),
+        (csv, expected),
+      ] {
+      let paths : Array[String] = []
+      let result = @cli.run(args + options, path => {
+        paths.push(path)
+        input
+      }) catch {
+        @cli.Usage(msg) => msg
+      }
+      assert_eq(result, message)
+      assert_eq(paths, ["d.csv"])
+    }
+  }
+}
+
+///|
+test "CLI checks help and errors in argument order before reading" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1"]
+  for
+    (argv, expected) in [
+      (["--help", "stray"], @cli.usage),
+      (["--alpha", "bad", "-h"], @cli.usage),
+      (["stray", "--help"], "unexpected argument \"stray\"\n" + @cli.usage),
+      (args + ["--weights", "--help"], "--weights requires a column name"),
+      (args + ["--alpha", "--help"], "--alpha requires a number in (0, 1)"),
+      (
+        args + ["--weights", "z", "--endog", "x2", "--bg-lags", "bad"],
+        "--weights cannot be combined with --endog or --instruments",
+      ),
+      (
+        args + ["--endog", "x2", "--robust", "BAD", "--bg-lags", "bad"],
+        "--gq-sort and --bg-lags are only supported for OLS",
+      ),
+      (
+        args + ["--endog", "x2", "--robust", "BAD"],
+        "--robust is not supported for 2SLS",
+      ),
+    ] {
+    let mut reads = 0
+    let result = @cli.run(argv, _ => {
+      reads += 1
+      csv
+    }) catch {
+      @cli.Usage(msg) => msg
+    }
+    assert_eq(result, expected)
+    assert_eq(reads, 0)
+  }
+}
+
+///|
+test "CLI uses last option values and consumes option-like values" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1"]
+  let expected = run(args + ["--robust", "HC3"])
+  let paths : Array[String] = []
+  let result = @cli.run(
+    ["--data", "missing.csv", "--robust", "bad"] +
+    args +
+    ["--robust", "HC3", "--ignored", "--help", "--instruments", "--json"],
+    path => {
+      paths.push(path)
+      csv
+    },
+  )
+  assert_eq(result, expected)
+  assert_eq(paths, ["d.csv"])
+}
