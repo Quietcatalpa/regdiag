@@ -54,6 +54,67 @@ test "2SLS from the command line" {
 }
 
 ///|
+test "OLS CLI reports requested GQ and BG diagnostics" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--gq-sort", "x2", "--bg-lags",
+    "2",
+  ]
+  let text = run(args)
+  assert_true(text.contains("Goldfeld-Quandt (sorted by x2) F(1, 2) ="))
+  assert_true(text.contains("Breusch-Godfrey (2 lags)"))
+  assert_true(text.contains("lags = 2"))
+  let json_args = args.copy()
+  json_args.push("--json")
+  let json = run(json_args)
+  assert_true(json.contains("\"gq\": {"))
+  assert_true(json.contains("\"sort_by\": \"x2\""))
+  assert_true(json.contains("\"bg_lags\": 2"))
+  assert_true(json.contains("Breusch-Godfrey (2 lags)"))
+  args.push("--no-intercept")
+  assert_true(run(args).contains("Goldfeld-Quandt (sorted by x2) F(2, 3) ="))
+}
+
+///|
+test "OLS CLI requires the GQ sort variable in x" {
+  for name in ["z", "const", "nope"] {
+    assert_eq(
+      run(["--data", "d.csv", "--y", "y", "--x", "x1,x2", "--gq-sort", name]),
+      "error: --gq-sort variable \"\{name}\" must be listed in --x",
+    )
+  }
+}
+
+///|
+test "OLS CLI rejects invalid BG lag counts" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2", "--bg-lags", ""]
+  for value in ["", "0", "-1", "2.5", "two", "0x2", "1_0", "2147483648"] {
+    args[7] = value
+    assert_eq(
+      run(args),
+      "error: --bg-lags requires a positive integer, got \"\{value}\"",
+    )
+  }
+  args[7] = "2147483647"
+  assert_eq(
+    run(args),
+    "error: --bg-lags 2147483647 is too large for this model (maximum 5)",
+  )
+}
+
+///|
+test "2SLS CLI rejects OLS diagnostic options" {
+  for (option, value) in [("--gq-sort", "x2"), ("--bg-lags", "2")] {
+    assert_eq(
+      run([
+        "--data", "d.csv", "--y", "y", "--x", "x2", "--endog", "x1", "--instruments",
+        "z", option, value,
+      ]),
+      "error: --gq-sort and --bg-lags are only supported for OLS",
+    )
+  }
+}
+
+///|
 test "errors are explained" {
   inspect(
     run(["--data", "missing.csv", "--y", "y", "--x", "x1"]),
@@ -79,10 +140,13 @@ test "errors are explained" {
       #|error: --y is required
       #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
       #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+      #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
       #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
       #|
       #|Fits OLS (or 2SLS when --endog and --instruments are given) and prints an
       #|EViews-style table, the regression diagnostics and their conclusions.
+      #|--gq-sort VAR uses a variable from --x.
+      #|--bg-lags N takes a positive integer.
       #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
       #|missing value in any model variable are dropped and reported.
     ),

@@ -1,4 +1,5 @@
 import {
   "Quietcatalpa/regdiag",
   "Quietcatalpa/regdiag/data",
+  "moonbitlang/core/string",
 }

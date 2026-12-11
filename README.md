@@ -28,13 +28,15 @@ let (m, cc) = @regdiag.Ols::from_frame(df, "wage", ["educ", "exper", "expersq"])
 println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary(), rows=cc.kept))
 ```
 
-Or from the command line, on the bundled example (526 synthetic wage records, three missing cells):
+### Command line
+
+The bundled example contains 526 synthetic wage records with three missing cells.
 
 ```bash
-moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
 ```
 
-Output (real):
+The command prints the following report.
 
 ```
 Dependent Variable: wage
@@ -55,13 +57,14 @@ S.E. of regression          4.425915    AIC                          3044.0954
 Sum squared resid         10166.5486    BIC                          3061.1337
 Log likelihood            -1518.0477    Durbin-Watson stat            1.992695
 F-statistic                  39.2209    Prob(F-statistic)             0.000000
-Condition number             3521.73
+Condition number             3521.73                                          
 
 Diagnostics
   Breusch-Pagan (Koenker)     LM = 47.335, df = 3, p = 0.0000
   White                       LM = 54.949, df = 8, p = 0.0000
+  Goldfeld-Quandt (sorted by exper) F(257, 258) = 1.227, p = 0.0505
   Durbin-Watson               d = 1.9927, 5% bounds 1.845 / 1.868
-  Breusch-Godfrey (10 lags)   LM = 12.404, p = 0.2589
+  Breusch-Godfrey (2 lags)    LM = 0.120, lags = 2, p = 0.9419
   Ramsey RESET                F(2, 517) = 2.610, p = 0.0745
   Jarque-Bera                 JB = 542.939, skew = 1.549, kurtosis = 6.913, p = 0.0000
   Largest VIF                 14.57 (expersq)
@@ -76,10 +79,19 @@ Conclusions
   - Cook's distance > 4/n: influential observations: check them and re-estimate without them
 ```
 
+* `--gq-sort VAR` runs the one-sided Goldfeld-Quandt test for increasing variance after sorting
+  by `VAR`, which must be listed in `--x`. The report shows F, both degrees of freedom, and the
+  p-value. It highlights the test in red and gives a recommendation when p < 0.05.
+* `--bg-lags N` uses `N` lags for Breusch-Godfrey. `N` must be a positive integer and leave residual
+  degrees of freedom in the auxiliary regression. The default is `min(10, n / 5)` using integer division.
+
+The CLI rejects both options for 2SLS. For OLS, `--json` includes `gq` and `bg_lags` when their
+respective options are supplied. `gq` contains the sort variable, F statistic, degrees of freedom,
+and p-value, or is `null` if the test cannot be estimated.
+
 Re-running with `--robust hc3` switches the table to HC3 standard errors and z statistics and the
-heteroskedasticity conclusions to "robust HC3 standard errors are already in use". `--json` prints
-the same content as JSON; `--endog x --instruments z1,z2` fits 2SLS and reports the first-stage F
-(with a warning below 10).
+heteroskedasticity conclusions to "robust HC3 standard errors are already in use".
+`--endog x --instruments z1,z2` fits 2SLS and reports the first-stage F, with a warning below 10.
 
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
 the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
@@ -106,6 +118,9 @@ the coefficient table uses HC standard errors. They omit RESET when the augmente
 | `dw_critical_bounds(n, k', alpha=0.05)` | Durbin-Watson critical values for any n and k' |
 | `m.summary(cov=, ...)`, `m.to_json(cov=)`, `m.diagnose(cov=)` | text report, JSON, findings with conclusions |
 
+All three report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
+column index. When `Ols::from_frame` adds an intercept, it occupies index 0.
+
 Thresholds used for conclusions: p < 0.05 for the tests, VIF > 10, Cook's D > 4/n, first-stage
 F < 10; Durbin-Watson uses its exact 5% bounds.
 
@@ -128,7 +143,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`; 160 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 175 tests in total.
 
 * **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
   χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as
@@ -142,6 +157,9 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
   with and without intercept), VIF, Jarque-Bera and the full influence tables (leverage, studentised
   residuals, Cook's D, DFFITS, DFBETAS) against statsmodels, within 1e-9. statsmodels computes the
   leave-one-out quantities by refitting n times; regdiag uses closed forms and gets the same numbers.
+  The report tests check two Goldfeld-Quandt sort columns per data set and Breusch-Godfrey with
+  1, 2 and 4 lags on `examples/wage.csv` and `small20`. The wage Goldfeld-Quandt reference uses
+  stable sorting in statsmodels to match how regdiag assigns tied values to subsamples.
 * **Ramsey RESET** — F and Wald χ² results against statsmodels 0.15.0 `linear_reset` with
   `test_type="fitted"`, nonrobust covariance, and powers 2, 3 and 4 on four data sets, including
   `examples/wage.csv` and a design without an intercept. Statistics and p-values agree within a

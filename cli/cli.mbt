@@ -10,10 +10,13 @@ pub(all) suberror CliError {
 pub let usage : String =
   #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
   #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+  #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
   #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
   #|
   #|Fits OLS (or 2SLS when --endog and --instruments are given) and prints an
   #|EViews-style table, the regression diagnostics and their conclusions.
+  #|--gq-sort VAR uses a variable from --x.
+  #|--bg-lags N takes a positive integer.
   #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
   #|missing value in any model variable are dropped and reported.
 
@@ -129,6 +132,35 @@ pub fn run(
   let path = need("data")
   let y = need("y")
   let xs = list(need("x"))
+  let intercept = !flags.contains("--no-intercept")
+  let endog = opts.get("endog")
+  let sort_var = opts.get("gq-sort")
+  let lag_arg = opts.get("bg-lags")
+  if endog is Some(_) && (sort_var is Some(_) || lag_arg is Some(_)) {
+    raise Usage("--gq-sort and --bg-lags are only supported for OLS")
+  }
+  let gq_sort = match sort_var {
+    Some(name) => {
+      guard xs.search(name) is Some(j) else {
+        raise Usage("--gq-sort variable \"\{name}\" must be listed in --x")
+      }
+      Some(j + (if intercept { 1 } else { 0 }))
+    }
+    None => None
+  }
+  let bg_lags = match lag_arg {
+    Some(arg) => {
+      let msg = "--bg-lags requires a positive integer, got \"\{arg}\""
+      let lags = @string.parse_int(arg[:], radix=10) catch {
+        _ => raise Usage(msg)
+      }
+      if lags < 1 || arg.contains("_") {
+        raise Usage(msg)
+      }
+      Some(lags)
+    }
+    None => None
+  }
   let text = read_file(path) catch { _ => raise Usage("cannot read \{path}") }
   let df = @data.parse_csv(text) catch {
     @data.NotNumeric(line~, column~, text~) =>
@@ -143,8 +175,7 @@ pub fn run(
       raise Usage("unterminated quote starting on line \{line}")
     @data.UnknownColumn(name) => raise Usage("no column named \{name}")
   }
-  let intercept = !flags.contains("--no-intercept")
-  if opts.get("endog") is Some(en) {
+  if endog is Some(en) {
     let inst = list(need("instruments"))
     let (m, cc) = @regdiag.Iv2sls::from_frame(
       df,
@@ -170,9 +201,24 @@ pub fn run(
   let (m, cc) = @regdiag.Ols::from_frame(df, y, xs, intercept~) catch {
     e => raise Usage(model_error(e))
   }
+  if bg_lags is Some(lags) {
+    let max_lags = m.nobs - m.k - (1 - m.k_constant()) - 1
+    if lags > max_lags {
+      raise Usage(
+        "--bg-lags \{lags} is too large for this model (maximum \{max_lags})",
+      )
+    }
+  }
   if flags.contains("--json") {
-    m.to_json(cov~, y_name=y).stringify(indent=2)
+    m.to_json(cov~, y_name=y, gq_sort?, bg_lags?).stringify(indent=2)
   } else {
-    m.summary(cov~, y_name=y, missing_note=cc.summary(), rows=cc.kept)
+    m.summary(
+      cov~,
+      y_name=y,
+      missing_note=cc.summary(),
+      rows=cc.kept,
+      gq_sort?,
+      bg_lags?,
+    )
   }
 }

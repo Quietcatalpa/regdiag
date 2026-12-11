@@ -130,3 +130,79 @@ test "RESET appears with its verdict in text and JSON reports" {
   }
   fail("no RESET diagnostic")
 }
+
+///|
+fn check_report_gq(
+  m : @regdiag.Ols,
+  column : Int32,
+  variable : String,
+  want : FixedArray[Double],
+  df~ : (Double, Double),
+) -> Unit raise Error {
+  guard m.to_json(gq_sort=column) is Object(report) &&
+    report.get("gq") is Some(Object(gq)) &&
+    gq.get("fvalue") is Some(Number(fvalue, ..)) &&
+    gq.get("pvalue") is Some(Number(pvalue, ..)) else {
+    fail("missing Goldfeld-Quandt result")
+  }
+  assert_eq(gq.get("sort_by"), Some(Json::string(variable)))
+  assert_eq(gq.get("df1"), Some(Json::number(df.0)))
+  assert_eq(gq.get("df2"), Some(Json::number(df.1)))
+  check_vec("GQ F", [fvalue], [want[0]])
+  check_vec("GQ p-value", [pvalue], [want[1]])
+}
+
+///|
+fn check_report_bg(
+  m : @regdiag.Ols,
+  lags : Int32,
+  want : FixedArray[Double],
+) -> Unit raise Error {
+  let findings = m.diagnose(bg_lags=lags)
+  guard findings.search_by(f => f.name == "Breusch-Godfrey (\{lags} lags)")
+    is Some(j) else {
+    fail("missing Breusch-Godfrey diagnostic")
+  }
+  let bg = m.breusch_godfrey(nlags=lags)
+  check_vec("BG LM", [bg.lm], [want[0]])
+  check_vec("BG report p-value", [findings[j].pvalue], [want[1]])
+  check_vec("BG F", [bg.fvalue], [want[2]])
+  check_vec("BG F p-value", [bg.f_pvalue], [want[3]])
+  assert_eq(
+    findings[j].statistic,
+    "LM = \{@regdiag.fmt_fixed(want[0], 3)}, lags = \{lags}",
+  )
+}
+
+///|
+test "Goldfeld-Quandt is opt-in and flags increasing residual variance" {
+  let m = fit_frame(
+    data_example_wage(),
+    "wage",
+    ["educ", "exper", "expersq"],
+    true,
+  )
+  let name = "Goldfeld-Quandt (sorted by educ)"
+  assert_false(m.diagnose().any(f => f.name.has_prefix("Goldfeld-Quandt")))
+  guard m.to_json() is Object(default_report) else {
+    fail("expected JSON object")
+  }
+  assert_eq(default_report.get("gq"), None)
+  assert_eq(default_report.get("bg_lags"), None)
+  let findings = m.diagnose(gq_sort=1)
+  guard findings.search_by(f => f.name == name) is Some(j) else {
+    fail("missing Goldfeld-Quandt diagnostic")
+  }
+  assert_true(findings[j].flagged)
+  assert_true(
+    findings[j].advice.contains("residual variance increases with educ"),
+  )
+  assert_true(findings[j].advice.contains("WLS"))
+  let text = m.summary(gq_sort=1)
+  assert_true(text.contains("\u001b[31m  " + name + " F(257, 258) = 4.042"))
+  assert_true(
+    text.contains(
+      "- " + name + " (p = 0.0000): residual variance increases with educ",
+    ),
+  )
+}

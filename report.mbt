@@ -67,6 +67,9 @@ pub struct Finding {
 let reset_name : String = "Ramsey RESET"
 
 ///|
+let gq_name_prefix : String = "Goldfeld-Quandt (sorted by "
+
+///|
 fn Finding::conclusion(self : Finding) -> String {
   if self.flagged || self.name == reset_name {
     self.advice
@@ -76,16 +79,44 @@ fn Finding::conclusion(self : Finding) -> String {
 }
 
 ///|
+fn unavailable(e : RegError) -> String {
+  let reason = match e {
+    Shape(msg) => msg
+    Collinear(name) => "\{name} is collinear in the test regression"
+    TooFewObservations(nobs~, k~) =>
+      "only \{nobs} observations for \{k} coefficients"
+  }
+  "unavailable (\{reason})"
+}
+
+///|
 /// Runs the standard battery of diagnostics on a fitted model: Breusch-Pagan,
 /// White, Durbin-Watson with exact bounds, Breusch-Godfrey, Ramsey RESET,
 /// Jarque-Bera, VIF and Cook's distance. Tests that need an intercept are
 /// skipped for models without one. RESET is skipped if its augmented model
 /// cannot be estimated.
+/// `gq_sort` runs an increasing Goldfeld-Quandt test on the given zero-based
+/// design column (including any intercept). `bg_lags` overrides the default
+/// of `min(10, n / 5)`. Requested tests that cannot be estimated are reported
+/// as unavailable.
 pub fn Ols::diagnose(
   self : Ols,
   cov~ : CovType = NonRobust,
   rows? : Array[Int32],
+  gq_sort? : Int32,
+  bg_lags? : Int32,
 ) -> Array[Finding] {
+  self.report_findings(cov, rows?, gq_sort?, bg_lags?).0
+}
+
+///|
+fn Ols::report_findings(
+  self : Ols,
+  cov : CovType,
+  rows? : Array[Int32],
+  gq_sort? : Int32,
+  bg_lags? : Int32,
+) -> (Array[Finding], GqTest?) {
   let robust_note = if cov.uses_t() {
     "use robust standard errors (--robust hc3)"
   } else {
@@ -111,6 +142,38 @@ pub fn Ols::diagnose(
       advice: "heteroskedasticity (or misspecification): " + robust_note,
     })
   }
+  let mut gq_result = None
+  if gq_sort is Some(column) {
+    let variable = self.names.get(column).unwrap_or("column \{column}")
+    let name = gq_name_prefix + variable + ")"
+    try self.goldfeld_quandt(sort_by=column) catch {
+      e =>
+        out.push({
+          name,
+          statistic: unavailable(e),
+          pvalue: @double.not_a_number,
+          flagged: false,
+          advice: "",
+        })
+    } noraise {
+      gq => {
+        gq_result = Some(gq)
+        let recommendation = if cov.uses_t() {
+          "Use robust standard errors (--robust hc3) or consider WLS."
+        } else {
+          "The model already uses robust \{cov.label()} standard errors. Consider WLS."
+        }
+        out.push({
+          name,
+          statistic: "F(\{fmt_fixed(gq.df1, 0)}, \{fmt_fixed(gq.df2, 0)}) = \{fmt_fixed(gq.fvalue, 3)}",
+          pvalue: gq.pvalue,
+          flagged: gq.pvalue < 0.05,
+          advice: "residual variance increases with \{variable}, indicating heteroskedasticity. " +
+          recommendation,
+        })
+      }
+    }
+  }
   if self.has_intercept && self.k > 1 && n - self.k >= 3 {
     let dw = self.durbin_watson_test() catch { _ => panic() }
     out.push({
@@ -121,15 +184,31 @@ pub fn Ols::diagnose(
       advice: "positive first-order autocorrelation (\{dw.decision}); standard errors are too small",
     })
   }
-  if n / 5 >= 1 {
-    let bg = self.breusch_godfrey() catch { _ => panic() }
-    out.push({
-      name: "Breusch-Godfrey (\{fmt_fixed(bg.lm_df, 0)} lags)",
-      statistic: "LM = \{fmt_fixed(bg.lm, 3)}",
-      pvalue: bg.lm_pvalue,
-      flagged: bg.lm_pvalue < 0.05,
-      advice: "residual autocorrelation: consider lags or HAC standard errors",
-    })
+  if bg_lags is Some(_) || n / 5 >= 1 {
+    try self.breusch_godfrey(nlags?=bg_lags) catch {
+      e =>
+        if bg_lags is Some(lags) {
+          out.push({
+            name: "Breusch-Godfrey (\{lags} lags)",
+            statistic: unavailable(e),
+            pvalue: @double.not_a_number,
+            flagged: false,
+            advice: "",
+          })
+        } else {
+          panic()
+        }
+    } noraise {
+      bg =>
+        out.push({
+          name: "Breusch-Godfrey (\{fmt_fixed(bg.lm_df, 0)} lags)",
+          statistic: "LM = \{fmt_fixed(bg.lm, 3)}" +
+          (if bg_lags is Some(lags) { ", lags = \{lags}" } else { "" }),
+          pvalue: bg.lm_pvalue,
+          flagged: bg.lm_pvalue < 0.05,
+          advice: "residual autocorrelation: consider lags or HAC standard errors",
+        })
+    }
   }
   try self.ramsey_reset() catch {
     _ => ()
@@ -208,7 +287,7 @@ pub fn Ols::diagnose(
     flagged: big.length() > 0,
     advice: "influential observations: check them and re-estimate without them",
   })
-  out
+  (out, gq_result)
 }
 
 ///|
@@ -220,6 +299,8 @@ pub fn Ols::summary(
   y_name~ : String = "y",
   missing_note~ : String = "",
   rows? : Array[Int32],
+  gq_sort? : Int32,
+  bg_lags? : Int32,
 ) -> String {
   let b = StringBuilder()
   let stat_label = if cov.uses_t() { "t-Statistic" } else { "z-Statistic" }
@@ -305,14 +386,22 @@ pub fn Ols::summary(
   }
   row("Condition number", fmt_fixed(self.condition_number(), 2), "", "")
   b.write_string("\nDiagnostics\n")
-  let findings = self.diagnose(cov~, rows?)
+  let findings = self.diagnose(cov~, rows?, gq_sort?, bg_lags?)
   for f in findings {
     let ptext = if f.pvalue.is_nan() {
       ""
     } else {
       ", p = \{fmt_fixed(f.pvalue, 4)}"
     }
-    b.write_string("  " + rpad(f.name, 28) + f.statistic + ptext + "\n")
+    let line = "  " +
+      rpad(f.name, (f.name.length() + 1).max(28)) +
+      f.statistic +
+      ptext
+    if f.flagged && f.name.has_prefix(gq_name_prefix) {
+      b.write_string("\u001b[31m\{line}\u001b[0m\n")
+    } else {
+      b.write_string(line + "\n")
+    }
   }
   b.write_string("\nConclusions\n")
   if !findings.any(f => f.flagged) {
@@ -339,6 +428,8 @@ pub fn Ols::to_json(
   self : Ols,
   cov~ : CovType = NonRobust,
   y_name~ : String = "y",
+  gq_sort? : Int32,
+  bg_lags? : Int32,
 ) -> Json {
   let se = self.bse(cov)
   let t = self.tvalues(cov)
@@ -353,20 +444,19 @@ pub fn Ols::to_json(
     "ci_low": Json::number(lo[j]),
     "ci_high": Json::number(hi[j]),
   })
-  let diags : Array[Json] = self
-    .diagnose(cov~)
-    .map(f => {
-      "test": Json::string(f.name),
-      "statistic": Json::string(f.statistic),
-      "pvalue": if f.pvalue.is_nan() {
-        Json::null()
-      } else {
-        Json::number(f.pvalue)
-      },
-      "flagged": Json::boolean(f.flagged),
-      "advice": Json::string(f.conclusion()),
-    })
-  {
+  let (findings, gq_result) = self.report_findings(cov, gq_sort?, bg_lags?)
+  let diags : Array[Json] = findings.map(f => {
+    "test": Json::string(f.name),
+    "statistic": Json::string(f.statistic),
+    "pvalue": if f.pvalue.is_nan() {
+      Json::null()
+    } else {
+      Json::number(f.pvalue)
+    },
+    "flagged": Json::boolean(f.flagged),
+    "advice": Json::string(f.conclusion()),
+  })
+  let report : Map[String, Json] = {
     "dependent": Json::string(y_name),
     "nobs": Json::number(self.nobs.to_double()),
     "covariance": Json::string(cov.label()),
@@ -382,4 +472,21 @@ pub fn Ols::to_json(
     "condition_number": Json::number(self.condition_number()),
     "diagnostics": Json::array(diags),
   }
+  if gq_sort is Some(column) {
+    report["gq"] = match gq_result {
+      Some(gq) =>
+        {
+          "sort_by": Json::string(self.names[column]),
+          "fvalue": Json::number(gq.fvalue),
+          "df1": Json::number(gq.df1),
+          "df2": Json::number(gq.df2),
+          "pvalue": Json::number(gq.pvalue),
+        }
+      None => Json::null()
+    }
+  }
+  if bg_lags is Some(lags) {
+    report["bg_lags"] = Json::number(lags.to_double())
+  }
+  Json::object(report)
 }

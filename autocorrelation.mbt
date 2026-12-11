@@ -65,6 +65,11 @@ pub fn Ols::breusch_godfrey(
   if p < 1 {
     raise Shape("nlags must be at least 1")
   }
+  let first_lag = self.k + 1 - self.k_constant()
+  let max_lags = n - first_lag - 1
+  if p > max_lags {
+    raise Shape("nlags must be at most \{max_lags} for this model")
+  }
   let cols : Array[FixedArray[Double]] = []
   for j in 0..<self.k {
     cols.push(self.x.column(j))
@@ -72,7 +77,6 @@ pub fn Ols::breusch_godfrey(
   if !self.has_intercept {
     cols.push(FixedArray::make(n, 1.0))
   }
-  let first_lag = cols.length()
   for lag in 1..<=p {
     cols.push(
       FixedArray::makei(n, t => if t >= lag { self.resid[t - lag] } else { 0.0 }),
