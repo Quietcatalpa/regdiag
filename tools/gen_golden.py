@@ -202,7 +202,7 @@ fn data_{name}() -> @data.DataFrame raise {{
 """
 
 
-def sm_fit(ds, cov="nonrobust", weight=None):
+def sm_fit(ds, cov="nonrobust", weight=None, **cov_kwds):
     import pandas as pd
     import statsmodels.api as sm
 
@@ -220,7 +220,7 @@ def sm_fit(ds, cov="nonrobust", weight=None):
         model = sm.OLS(df[ds["y"]], X)
     else:
         model = sm.WLS(df[ds["y"]], X, weights=df[weight])
-    res = model.fit() if cov == "nonrobust" else model.fit(cov_type=cov)
+    res = model.fit(cov_type=cov, cov_kwds=cov_kwds or None)
     return res, df
 
 
@@ -613,6 +613,73 @@ test "golden WLS {name.removeprefix('wls_')} {sm_cov}" {{
     return count
 
 
+# ---------------------------------------------------------------- HAC
+def hac_case(name, ds, weight, lags, result):
+    ci = reference_intervals(result, 0.05)
+    columns = dict(coef=result.params, std_err=result.bse,
+                   stat=result.tvalues, pvalue=result.pvalues,
+                   ci_low=ci[:, 0], ci_high=ci[:, 1])
+    covariance = np.asarray(result.cov_params())
+    payload = dict(maxlags=lags, use_t=result.use_t,
+                   use_correction=result.cov_kwds["use_correction"],
+                   kernel="Bartlett", cov_params=covariance.tolist(),
+                   coefficients={key: list(values) for key, values in columns.items()},
+                   fvalue=float(result.fvalue), f_pvalue=float(result.f_pvalue))
+    args = f'data_{name}(), "{ds["y"]}", {mbt_strings(ds["x"])}'
+    intercept = str(ds["intercept"]).lower()
+    cov = f"@regdiag.CovType::HAC(maxlags={lags})"
+    if weight is None:
+        labels = ("params", "bse", "tvalues", "pvalues", "ci_low", "ci_high")
+        checks = "\n".join(f"    {key}={mbt_floats(values)},"
+                           for key, values in zip(labels, columns.values()))
+        code = f"""  check_coefs(
+    {args}, {intercept}, {cov},
+{checks}
+    fvalue={mbt_float(result.fvalue)}, f_pvalue={mbt_float(result.f_pvalue)}, relative_floor=0.0,
+  )"""
+    else:
+        rows = ", ".join(mbt_floats(row) for row in np.column_stack(list(columns.values())))
+        fit = [result.rsquared, result.rsquared_adj, result.fvalue, result.f_pvalue]
+        code = f"""  let (m, _) = @regdiag.Wls::from_frame({args}, "{weight}", intercept={intercept})
+  check_wls_golden(m, {cov}, [{rows}], {mbt_floats(covariance.ravel())}, {mbt_floats(fit)})"""
+    model = "WLS" if weight is not None else "OLS"
+    return payload, f"""
+///|
+test "golden {model} {name} HAC {lags} lags" {{
+{code}
+}}
+"""
+
+
+def gen_hac():
+    import statsmodels
+
+    existing = datasets()
+    wage = example_wage()
+    cases = [("small20", existing["small20"], None, (0, 1, 2, 4, 24)),
+             ("ar1_100", existing["ar1_100"], None, (1, 2, 4)),
+             ("example_wage", wage, None, (1, 2, 4)),
+             ("example_wage", wage, "educ", (1, 2, 4))]
+    body = []
+    for name, ds, weight, lag_counts in cases:
+        results = {}
+        for lags in lag_counts:
+            result, _ = sm_fit(ds, "HAC", weight=weight, maxlags=lags)
+            assert not result.use_t and not result.cov_kwds["use_correction"]
+            assert result.cov_kwds["weights_func"].__name__ == "weights_bartlett"
+            results[str(lags)], code = hac_case(name, ds, weight, lags, result)
+            body.append(code)
+        model = "wls" if weight is not None else "ols"
+        write_json("hac", f"{model}_{name}", dict(
+            statsmodels=statsmodels.__version__, scipy=scipy.__version__,
+            weight_variable=weight, nobs=int(result.nobs), covs=results,
+        ))
+    path = ROOT / "hac_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return len(body)
+
+
 # ---------------------------------------------------------------- specification
 def gen_reset():
     import statsmodels
@@ -945,6 +1012,7 @@ def main():
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
     print(f"{gen_wls()} WLS golden test(s)")
+    print(f"{gen_hac()} HAC golden test(s)")
     print(f"{gen_quickstart()} reviewer quick start golden test(s)")
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")

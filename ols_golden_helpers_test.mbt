@@ -10,6 +10,7 @@ fn check_vec(
   got : FixedArray[Double],
   want : FixedArray[Double],
   tol~ : Double = golden_tol,
+  relative_floor~ : Double = 1.0e-6,
 ) -> Unit raise Error {
   assert_eq(got.length(), want.length(), msg="\{what}: length")
   let mut scale = 0.0
@@ -17,7 +18,7 @@ fn check_vec(
     scale = scale.max(w.abs())
   }
   for i in 0..<want.length() {
-    let denom = want[i].abs().max(1.0e-6 * scale)
+    let denom = want[i].abs().max(relative_floor * scale)
     let ok = if denom == 0.0 {
       got[i] == 0.0
     } else {
@@ -87,15 +88,16 @@ fn check_coefs(
   ci_high~ : FixedArray[Double],
   fvalue~ : Double,
   f_pvalue~ : Double,
+  relative_floor~ : Double = 1.0e-6,
 ) -> Unit raise Error {
   let m = fit_frame(df, y, xs, intercept)
-  check_vec("params", m.params, params)
-  check_vec("bse", m.bse(cov), bse)
-  check_vec("tvalues", m.tvalues(cov), tvalues)
-  check_vec("pvalues", m.pvalues(cov), pvalues)
+  check_vec("params", m.params, params, relative_floor~)
+  check_vec("bse", m.bse(cov), bse, relative_floor~)
+  check_vec("tvalues", m.tvalues(cov), tvalues, relative_floor~)
+  check_vec("pvalues", m.pvalues(cov), pvalues, relative_floor~)
   let (lo, hi) = m.conf_int(cov)
-  check_vec("ci_low", lo, ci_low)
-  check_vec("ci_high", hi, ci_high)
+  check_vec("ci_low", lo, ci_low, relative_floor~)
+  check_vec("ci_high", hi, ci_high, relative_floor~)
   check_vec("fvalue", [m.fvalue(cov)], [fvalue])
   check_vec("f_pvalue", [m.f_pvalue(cov)], [f_pvalue])
 }

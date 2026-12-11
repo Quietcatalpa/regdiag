@@ -45,6 +45,72 @@ test "OLS report from the command line" {
 }
 
 ///|
+test "HAC CLI reports explicit lags in text and JSON" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2", "--robust", "HAC"]
+  let text = run(args + ["--hac-lags", "4"])
+  assert_true(
+    text.contains("Coefficient covariance: HAC (Newey-West, 4 lags)\n"),
+  )
+  assert_true(text.contains("z-Statistic"))
+  let json = run(args + ["--hac-lags", "0", "--json"])
+  assert_true(json.contains("\"covariance\": \"HAC (Newey-West, 0 lags)\""))
+}
+
+///|
+test "HAC CLI defaults to the complete-case sample size" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x", "--robust", "hac"]
+  let data = "x,y\n1,2\n2,3\n3,NA\n4,7\n5,8"
+  let text = @cli.run(args, _ => data)
+  assert_true(text.contains("Included observations: 4"))
+  assert_true(text.contains("Coefficient covariance: HAC (Newey-West, 1 lags)"))
+  assert_eq(text, @cli.run(args + ["--hac-lags", "1"], _ => data))
+}
+
+///|
+test "HAC CLI reports weighted inference" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--weights", "z", "--robust",
+    "hac",
+  ]
+  let text = run(args)
+  assert_true(text.contains("Weighted Least Squares (WLS)"))
+  assert_true(text.contains("Coefficient covariance: HAC (Newey-West, 2 lags)"))
+  assert_true(text.contains("z-Statistic"))
+  let json = run(args + ["--hac-lags", "8", "--json"])
+  assert_true(json.contains("\"covariance\": \"HAC (Newey-West, 8 lags)\""))
+}
+
+///|
+test "HAC CLI validates lag arguments" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2"]
+  let hac = args + ["--robust", "hac"]
+  for value in ["-1", "1.5", "bogus", "1_0", "2147483648", ""] {
+    assert_eq(
+      run(hac + ["--hac-lags", value]),
+      "error: --hac-lags requires a nonnegative integer, got \"\{value}\"",
+    )
+  }
+  for tail in [[], ["--json"]] {
+    assert_eq(
+      run(hac + ["--hac-lags"] + tail),
+      "error: --hac-lags requires a nonnegative integer",
+    )
+  }
+  for model in [[], ["--weights", "z"]] {
+    assert_eq(
+      run(hac + model + ["--hac-lags", "9"]),
+      "error: --hac-lags 9 is too large for this model (maximum 8)",
+    )
+  }
+  for robust in [[], ["--robust", "hc3"]] {
+    assert_eq(
+      run(args + robust + ["--hac-lags", "2"]),
+      "error: --hac-lags requires --robust hac",
+    )
+  }
+}
+
+///|
 test "2SLS from the command line" {
   let out = run([
     "--data", "d.csv", "--y", "y", "--x", "x2", "--endog", "x1", "--instruments",
@@ -62,7 +128,7 @@ test "2SLS CLI rejects robust covariance for text and JSON output" {
     "z",
   ]
   for output in [[], ["--json"]] {
-    for cov in ["hc3", "badvalue"] {
+    for cov in ["hc3", "hac", "badvalue"] {
       assert_eq(
         run(args + ["--robust", cov] + output),
         "error: --robust is not supported for 2SLS",
@@ -172,7 +238,7 @@ test "errors are explained" {
   inspect(
     run(["--data", "d.csv", "--y", "y", "--x", "x1", "--robust", "hc9"]),
     content=(
-      #|error: unknown --robust hc9; use hc0, hc1, hc2 or hc3
+      #|error: unknown --robust hc9; use hc0, hc1, hc2, hc3 or hac
     ),
   )
   inspect(
@@ -180,14 +246,17 @@ test "errors are explained" {
     content=(
       #|error: --y is required
       #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
-      #|               [--robust hc0|hc1|hc2|hc3] [--alpha A] [--no-intercept] [--json]
+      #|               [--robust hc0|hc1|hc2|hc3|hac] [--hac-lags N]
+      #|               [--alpha A] [--no-intercept] [--json]
       #|               [--weights VAR]   (WLS)
       #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
       #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
       #|
       #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
       #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
-      #|--robust selects HC standard errors for OLS or WLS.
+      #|--robust selects HC or HAC (Newey-West) standard errors for OLS or WLS.
+      #|--hac-lags N requires --robust hac and 0 <= N < complete observations.
+      #|Without --hac-lags, HAC uses floor(4 * (n/100)^(2/9)).
       #|--weights VAR uses a column of finite, strictly positive WLS weights.
       #|--gq-sort VAR uses a variable from --x.
       #|--bg-lags N takes a positive integer.
@@ -379,10 +448,13 @@ test "CLI reads CSV before validating covariance and required instruments" {
   let args = ["--data", "d.csv", "--y", "y", "--x", "x1"]
   for
     (options, expected) in [
-      (["--robust", "BAD"], "unknown --robust bad; use hc0, hc1, hc2 or hc3"),
+      (
+        ["--robust", "BAD"],
+        "unknown --robust bad; use hc0, hc1, hc2, hc3 or hac",
+      ),
       (
         ["--weights", "z", "--robust", "BAD"],
-        "unknown --robust bad; use hc0, hc1, hc2 or hc3",
+        "unknown --robust bad; use hc0, hc1, hc2, hc3 or hac",
       ),
       (["--endog", "x2"], "--instruments is required\n" + @cli.usage),
     ] {

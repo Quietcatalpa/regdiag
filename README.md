@@ -25,7 +25,7 @@ number checked against statsmodels.
 
 MoonBit can already fit a linear regression (`moonbitstack/moonstat` has OLS and GLM), but none of
 the 4 375 packages on mooncakes.io (checked 2026-12-10) offers the checks that come after the fit:
-Breusch-Pagan, White, Goldfeld-Quandt, Durbin-Watson, Breusch-Godfrey, HC0–HC3, VIF, Cook's
+Breusch-Pagan, White, Goldfeld-Quandt, Durbin-Watson, Breusch-Godfrey, HC0–HC3, HAC, VIF, Cook's
 distance, DFBETAS, Jarque-Bera or 2SLS. This library fills that gap with no dependencies: the
 matrix code (Householder QR) and the t / F / χ² distributions are written here, so every step
 behind a reported number can be read.
@@ -119,7 +119,36 @@ F, with a warning below 10. Its JSON report includes `first_stage`. Passing `--r
 raises a usage error.
 
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
-the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
+the coefficient table uses robust standard errors. They omit RESET when the augmented fit is undefined.
+
+### Newey–West (HAC) standard errors
+
+Use `--robust hac` with OLS or WLS. For time-series data, put observations in time order before
+fitting. Lags count consecutive rows in the complete-case sample, so missing rows are skipped.
+With `--hac-lags N`, choose an integer from zero through `n - 1`, where `n` is the number of
+complete observations. Zero gives HC0. When omitted, the lag count is
+`floor(4 * (n / 100)^(2 / 9))`, the default bandwidth rule in statsmodels' `cov_hac`.
+
+Inference matches statsmodels 0.15.0 `fit(cov_type='HAC', cov_kwds={'maxlags': N})` with Bartlett
+weights, `use_correction=False`, and `use_t=False`. Coefficient tests and confidence intervals
+use the standard normal distribution. Text and JSON both report the lag count.
+
+```bash
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
+```
+
+The coefficient section of the report reads as follows.
+
+```text
+Coefficient covariance: HAC (Newey-West, 4 lags)
+Confidence level: 95%
+
+Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
+const                -2.620958      0.939963     -2.788363    0.0053     -4.463251     -0.778664
+educ                  0.614569      0.067417      9.115970    0.0000      0.482434      0.746703
+exper                 0.178991      0.057749      3.099484    0.0019      0.065806      0.292176
+expersq              -0.003451      0.001407     -2.452720    0.0142     -0.006209     -0.000693
+```
 
 ## Tutorial: diagnosing a regression step by step / 教程：一步步做完一次回归诊断
 
@@ -286,7 +315,7 @@ Prob(F-statistic)           0.000000
 Append `--json` to get `"method": "WLS"`, `"weight_variable": "educ"`, the coefficient table with
 confidence intervals, and the fit statistics at full precision. The example's JSON F p-value is
 `1.84547203535377e-15`. Omit `--robust` for classical standard errors and Student's t inference.
-With HC0–HC3, coefficient tests and intervals use the normal distribution and the overall F is a
+With HC0–HC3 or HAC, coefficient tests and intervals use the normal distribution and the overall F is a
 Wald F. When the overall F is undefined, the text report omits both F lines and JSON represents
 both fields as `null`. R² uses weighted sums of squares, centered at the weighted mean when the
 design spans a constant and uncentered otherwise.
@@ -305,8 +334,8 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `Ols::from_frame(df, y, xs, intercept=true)` / `Ols::fit(y, X, names)` | the fitted model; perfect collinearity raises `Collinear(name)` |
 | `Wls::from_frame(df, y, xs, weight_name, intercept=true)` / `Wls::fit(y, X, weights, names)` | the weighted fit; wrong weight count raises `WeightLength` and nonpositive or nonfinite weights raise `InvalidWeight` |
 | `m.params`, `m.resid`, `m.fitted`, `m.leverage` | estimates and per-observation values |
-| `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
-| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t for classical covariance and the standard normal for HC0–HC3 |
+| `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3`, `HAC(maxlags=4)` |
+| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t for classical covariance and the standard normal for HC0–HC3 and HAC |
 | `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()` | summary statistics |
 | `m.breusch_pagan(robust=true)` | Breusch-Pagan heteroskedasticity LM test (χ² and F forms) |
 | `m.white()` | White heteroskedasticity LM test (χ² and F forms). Raises `RegError` if the auxiliary regression cannot be estimated, including when the full product design leaves no residual degrees of freedom |
@@ -326,6 +355,8 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 
 `Wls` uses the same `bse`, `tvalues`, `pvalues`, `conf_int`, `rsquared`, `rsquared_adj`,
 `fvalue` and `f_pvalue` method names as `Ols`. Use `w.cov_params(cov)` for the covariance matrix.
+`HAC(maxlags=...)` takes a `UInt32`. A lag beyond the available pairs contributes zero and still
+enters the Bartlett weight denominator for the shorter lags.
 Coefficient intervals and p-values use the same distribution, matching statsmodels
 `conf_int(alpha)` with the fit's default `use_t` setting. Methods taking `alpha` require
 `0 < alpha < 1` and raise `RegError::Shape("alpha must be in (0, 1)")` for invalid levels,
@@ -359,7 +390,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 283 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 301 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
@@ -378,6 +409,10 @@ The tutorial commands were also run against the bundled `examples/wage.csv`.
   a design with an implicit intercept. Coefficients, covariance matrices, standard errors, t/z,
   p-values, confidence intervals, R², adjusted R² and defined F statistics and p-values agree
   within a relative 1e-9. The JSON report is checked against the same references.
+* **HAC** — OLS on `small20`, `ar1_100` and `examples/wage.csv`, and WLS on `examples/wage.csv`
+  with `educ` weights. At 1, 2 and 4 lags, standard errors, z statistics, p-values and confidence
+  intervals agree with statsmodels 0.15.0 within a relative 1e-9. CLI tests cover the default on
+  complete cases, explicit lags, invalid input, and text and JSON output.
 * **Diagnostics** — Breusch-Pagan (both forms), White (including a design where one product column
   duplicates a regressor), Goldfeld-Quandt (six variants), Durbin-Watson, Breusch-Godfrey (1–10 lags,
   with and without intercept), VIF, Jarque-Bera and the full influence tables (leverage, studentised
@@ -445,7 +480,7 @@ Per-group times in execution order (ms/call, rounded to eight decimal places).
 ## Not in scope
 
 * GLM, logit / probit and other non-linear models
-* Panel data (fixed / random effects), clustered or HAC standard errors
+* Panel data (fixed / random effects), clustered standard errors
 * Time-series models (ARIMA, VAR, GARCH)
 * Plotting
 
@@ -486,6 +521,14 @@ bounds and the verification method are the author's, and every result is checked
 * T. S. Breusch, A. R. Pagan (1979); R. Koenker (1981) — Breusch-Pagan test and its studentised form.
 * H. White (1980), "A heteroskedasticity-consistent covariance matrix estimator and a direct test
   for heteroskedasticity", *Econometrica* 48.
+* W. K. Newey and K. D. West (1987), “A Simple, Positive Semi-definite, Heteroskedasticity and
+  Autocorrelation Consistent Covariance Matrix,” *Econometrica* 55(3), 703–708. The article is
+  © The Econometric Society. The HAC implementation and synthetic fixtures are MIT-licensed.
+  [Journal article](https://doi.org/10.2307/1913610)
+* statsmodels 0.15.0 (BSD-3-Clause) documents the automatic bandwidth in `cov_hac` and defines
+  the regression HAC defaults in `RegressionResults.get_robustcov_results`.
+  [Bandwidth rule](https://www.statsmodels.org/stable/generated/statsmodels.stats.sandwich_covariance.cov_hac.html)
+  [Regression defaults](https://www.statsmodels.org/stable/_modules/statsmodels/regression/linear_model.html#RegressionResults.get_robustcov_results)
 * S. M. Goldfeld, R. E. Quandt (1965), "Some tests for homoscedasticity", *JASA* 60.
 * J. Durbin, G. S. Watson (1950, 1951), "Testing for serial correlation in least squares regression"
   I and II, *Biometrika*; N. E. Savin, K. J. White (1977), *Econometrica* 45 — tables.

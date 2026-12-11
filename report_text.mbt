@@ -38,9 +38,11 @@ fn write_report_header(
 
 ///|
 fn write_covariance(b : StringBuilder, cov : CovType) -> Unit {
-  b.write_string(
-    "Coefficient covariance: \{cov.label()}\{if cov.uses_t() { "" } else { " (heteroskedasticity-robust)" }}\n",
-  )
+  let suffix = match cov {
+    HC0 | HC1 | HC2 | HC3 => " (heteroskedasticity-robust)"
+    NonRobust | HAC(_) => ""
+  }
+  b.write_string("Coefficient covariance: \{cov.label()}\{suffix}\n")
 }
 
 ///|

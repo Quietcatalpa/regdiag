@@ -1,14 +1,17 @@
 ///|
 pub let usage : String =
   #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
-  #|               [--robust hc0|hc1|hc2|hc3] [--alpha A] [--no-intercept] [--json]
+  #|               [--robust hc0|hc1|hc2|hc3|hac] [--hac-lags N]
+  #|               [--alpha A] [--no-intercept] [--json]
   #|               [--weights VAR]   (WLS)
   #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
   #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
   #|
   #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
   #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
-  #|--robust selects HC standard errors for OLS or WLS.
+  #|--robust selects HC or HAC (Newey-West) standard errors for OLS or WLS.
+  #|--hac-lags N requires --robust hac and 0 <= N < complete observations.
+  #|Without --hac-lags, HAC uses floor(4 * (n/100)^(2/9)).
   #|--weights VAR uses a column of finite, strictly positive WLS weights.
   #|--gq-sort VAR uses a variable from --x.
   #|--bg-lags N takes a positive integer.
@@ -60,6 +63,7 @@ priv struct Request {
   xs : Array[String]
   intercept : Bool
   alpha : Double?
+  hac_lags : UInt32?
   format : OutputFormat
   model : ModelRequest
 }
@@ -95,6 +99,10 @@ fn scan_args(argv : Array[String]) -> ScannedArgs raise CliError {
           (i + 1 >= argv.length() || argv[i + 1].has_prefix("--")) {
           raise Usage("--alpha requires a number in (0, 1)")
         }
+        if a == "--hac-lags" &&
+          (i + 1 >= argv.length() || argv[i + 1].has_prefix("--")) {
+          raise Usage("--hac-lags requires a nonnegative integer")
+        }
         if !a.has_prefix("--") || i + 1 >= argv.length() {
           raise Usage("unexpected argument \"\{a}\"\n" + usage)
         }
@@ -129,8 +137,25 @@ fn prepare_request(
     None => None
   }
   let model = prepare_model(opts, xs, intercept)
+  let hac_lags = parse_hac_lags(opts.get("hac-lags"), opts.get("robust"))
   let format = if json { OutputFormat::Json } else { OutputFormat::Text }
-  { path, y, xs, intercept, alpha, format, model, }
+  { path, y, xs, intercept, alpha, hac_lags, format, model, }
+}
+
+///|
+fn parse_hac_lags(arg : String?, robust : String?) -> UInt32? raise CliError {
+  guard arg is Some(value) else { return None }
+  if robust.map(s => s.to_lower()) != Some("hac") {
+    raise Usage("--hac-lags requires --robust hac")
+  }
+  let msg = "--hac-lags requires a nonnegative integer, got \"\{value}\""
+  let lags = @string.parse_int(value[:], radix=10) catch {
+    _ => raise Usage(msg)
+  }
+  if lags < 0 || value.contains("_") {
+    raise Usage(msg)
+  }
+  Some(lags.reinterpret_as_uint())
 }
 
 ///|

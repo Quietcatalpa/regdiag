@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added `CovType::HAC(maxlags=...)` with an unsigned lag count for OLS and WLS.
+  HAC uses the Bartlett kernel and normal coefficient inference without a
+  small-sample correction. The CLI accepts `--robust hac` and an optional
+  `--hac-lags N` and reports the selected lag count in text and JSON.
 - The White test signature changed from `Ols::white(self : Ols) -> LmTest` to
   `Ols::white(self : Ols) -> LmTest raise RegError`. Direct callers must propagate
   or catch `RegError`.

@@ -44,6 +44,7 @@ pub(all) enum CovType {
   HC1
   HC2
   HC3
+  HAC(maxlags~ : UInt32)
 }
 pub fn CovType::label(Self) -> String
 pub fn CovType::uses_t(Self) -> Bool

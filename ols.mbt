@@ -28,6 +28,9 @@ pub(all) enum CovType {
   HC2
   /// Squared residuals divided by `(1 - h_ii)^2` (MacKinnon and White 1985).
   HC3
+  /// Newey–West with a Bartlett kernel and no small-sample correction.
+  /// Lags count positions in the fitted row order. Zero gives HC0.
+  HAC(maxlags~ : UInt32)
 }
 
 ///|
@@ -39,6 +42,7 @@ pub fn CovType::label(self : CovType) -> String {
     HC1 => "HC1"
     HC2 => "HC2"
     HC3 => "HC3"
+    HAC(maxlags~) => "HAC (Newey-West, \{maxlags} lags)"
   }
 }
 
@@ -256,7 +260,9 @@ pub fn Ols::cov_params(self : Ols, cov : CovType) -> @linalg.Mat {
       }
       out
     }
-    _ => {
+    HAC(maxlags=0) => self.cov_params(HC0)
+    HAC(maxlags~) => self.sandwich(self.hac_meat(maxlags))
+    HC0 | HC1 | HC2 | HC3 => {
       // sandwich (X'X)^-1 X' diag(w) X (X'X)^-1
       let w = FixedArray::makei(self.nobs, i => {
         let e2 = self.resid[i] * self.resid[i]
@@ -275,7 +281,7 @@ pub fn Ols::cov_params(self : Ols, cov : CovType) -> @linalg.Mat {
           }
         }
       }
-      let out = self.xtx_inv.mul(meat).mul(self.xtx_inv) catch { _ => panic() }
+      let out = self.sandwich(meat)
       if cov == HC1 {
         let factor = self.nobs.to_double() / self.df_resid()
         for i in 0..<(k * k) {
@@ -284,6 +290,13 @@ pub fn Ols::cov_params(self : Ols, cov : CovType) -> @linalg.Mat {
       }
       out
     }
+  }
+}
+
+///|
+fn Ols::sandwich(self : Ols, meat : @linalg.Mat) -> @linalg.Mat {
+  self.xtx_inv.mul(meat).mul(self.xtx_inv) catch {
+    _ => panic()
   }
 }
 
@@ -358,7 +371,7 @@ fn coefficient_intervals(
 
 ///|
 /// Confidence bounds `(lower, upper)` at level `1 - alpha`, using Student's t
-/// for classical covariance and the standard normal for HC0–HC3.
+/// for classical covariance and the standard normal for HC0–HC3 and HAC.
 /// Raises `Shape` unless `0 < alpha < 1`.
 pub fn Ols::conf_int(
   self : Ols,

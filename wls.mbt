@@ -198,7 +198,7 @@ pub fn Wls::rsquared_adj(self : Wls) -> Double {
 }
 
 ///|
-/// Overall F, or Wald F for HC0–HC3. With only an intercept or with an
+/// Overall F, or Wald F for HC0–HC3 and HAC. With only an intercept or with an
 /// implicit intercept and robust covariance, the test is undefined.
 pub fn Wls::fvalue(self : Wls, cov : CovType) -> Double {
   if self.df_model() == 0.0 {
