@@ -1,0 +1,1 @@
+--data examples/quickstart/wage.csv --y wage --x educ,exper --robust hc3

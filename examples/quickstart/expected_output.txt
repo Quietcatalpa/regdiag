@@ -1,0 +1,34 @@
+Dependent Variable: wage
+Method: Least Squares
+Included observations: 29
+Missing values: 1 of 30 rows dropped for missing values (wage: 1)
+Coefficient covariance: HC3 (heteroskedasticity-robust)
+Confidence level: 95%
+
+Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
+const                 1.874379      2.365657      0.792329    0.4282     -2.988298      6.737056
+educ                  0.326255      0.204014      1.599181    0.1098     -0.093101      0.745612
+exper                 0.008471      0.040656      0.208367    0.8349     -0.075098      0.092041
+
+R-squared                   0.112720    Mean dependent var            6.306897
+Adjusted R-squared          0.044467    S.D. dependent var            3.480722
+S.E. of regression          3.402452    AIC                           156.1524
+Sum squared resid           300.9937    BIC                           160.2543
+Log likelihood              -75.0762    Durbin-Watson stat            2.176590
+F-statistic                   1.4016    Prob(F-statistic)             0.264193
+Condition number              108.43                                          
+
+Diagnostics
+  Breusch-Pagan (Koenker)     LM = 3.383, df = 2, p = 0.1842
+  White                       LM = 6.143, df = 5, p = 0.2926
+  Durbin-Watson               d = 2.1766, 5% bounds 1.270 / 1.563
+  Breusch-Godfrey (5 lags)    LM = 4.779, p = 0.4434
+  Ramsey RESET                F(2, 24) = 0.623, p = 0.5447
+  Jarque-Bera                 JB = 6.096, skew = 0.951, kurtosis = 4.194, p = 0.0475
+  Largest VIF                 1.02 (exper)
+  Cook's distance > 4/n       1 observations: 28
+
+Conclusions
+  - Ramsey RESET (p = 0.5447): fail to reject the specified functional form at the 5% level
+  - Jarque-Bera (p = 0.0475): residuals are not normal: small-sample t/F p-values are approximate
+  - Cook's distance > 4/n: influential observations: check them and re-estimate without them
