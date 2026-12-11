@@ -68,20 +68,6 @@ pub struct Ols {
 }
 
 ///|
-fn is_constant_column(x : @linalg.Mat, j : Int32) -> Bool {
-  let v = x.at(0, j)
-  if v == 0.0 {
-    return false
-  }
-  for i in 1..<x.rows {
-    if x.at(i, j) != v {
-      return false
-    }
-  }
-  true
-}
-
-///|
 /// Fits `y` on the columns of `x` (include a column of ones for an
 /// intercept). Raises `Collinear(name)` for perfectly collinear regressors.
 pub fn Ols::fit(
@@ -115,25 +101,8 @@ pub fn Ols::fit(
     }
     s
   })
-  let mut ssr = 0.0
-  let mut ybar = 0.0
-  let mut utss = 0.0
-  for i in 0..<n {
-    ssr = ssr + resid[i] * resid[i]
-    ybar = ybar + y[i]
-    utss = utss + y[i] * y[i]
-  }
-  ybar = ybar / n.to_double()
-  let mut ctss = 0.0
-  for i in 0..<n {
-    ctss = ctss + (y[i] - ybar) * (y[i] - ybar)
-  }
-  let mut has_intercept = false
-  for j in 0..<k {
-    if is_constant_column(x, j) {
-      has_intercept = true
-    }
-  }
+  let (ssr, centered_tss, uncentered_tss) = regression_sums(y, resid)
+  let has_intercept = has_constant_column(x)
   {
     names,
     y,
@@ -147,8 +116,8 @@ pub fn Ols::fit(
     xtx_inv: qr.xtx_inverse(),
     leverage,
     ssr,
-    centered_tss: ctss,
-    uncentered_tss: utss,
+    centered_tss,
+    uncentered_tss,
   }
 }
 

@@ -44,7 +44,8 @@ pub struct Iv2sls {
 /// Exogenous regressors (and the intercept) must appear in both `x` and `z`.
 /// `endog` lists the indices of the endogenous columns of `x`, `excluded`
 /// the indices of the excluded instruments in `z`; they are used for the
-/// first-stage diagnostics.
+/// first-stage diagnostics. Raises `Shape` for a name count mismatch or
+/// an index outside its design matrix.
 pub fn Iv2sls::fit(
   y : FixedArray[Double],
   x : @linalg.Mat,
@@ -66,47 +67,94 @@ pub fn Iv2sls::fit(
   if n <= z.cols {
     raise TooFewObservations(nobs=n, k=z.cols)
   }
+  validate_iv_columns(x, z, names, endog, excluded)
   let zqr = @linalg.Qr::new(z) catch {
     @linalg.RankDeficient(j) => raise Collinear("instrument \{j}")
     @linalg.BadShape(msg) => raise Shape(msg)
   }
-  // first stage: fitted values of every column of X
+  let xhat = project_regressors(x, z, zqr)
+  let projected_qr = @linalg.Qr::new(xhat) catch {
+    @linalg.RankDeficient(j) => raise Collinear(names[j])
+    @linalg.BadShape(msg) => raise Shape(msg)
+  }
+  let params = projected_qr.solve(y)
+  let structural_fit = x.mul_vec(params) catch {
+    @linalg.BadShape(msg) => raise Shape(msg)
+    @linalg.RankDeficient(j) => raise Collinear(names[j])
+  }
+  let resid = FixedArray::makei(n, i => y[i] - structural_fit[i])
+  let (ssr, centered_tss, uncentered_tss) = regression_sums(y, resid)
+  let has_intercept = has_constant_column(x)
+  let stages = iv_first_stage(x, z, names, endog, excluded)
+  {
+    names,
+    nobs: n,
+    k,
+    has_intercept,
+    params,
+    resid,
+    ssr,
+    centered_tss,
+    uncentered_tss,
+    normalized_cov: projected_qr.xtx_inverse(),
+    first_stage: stages,
+  }
+}
+
+///|
+fn validate_iv_columns(
+  x : @linalg.Mat,
+  z : @linalg.Mat,
+  names : Array[String],
+  endog : Array[Int32],
+  excluded : Array[Int32],
+) -> Unit raise RegError {
+  if names.length() != x.cols {
+    raise Shape("\{names.length()} names for \{x.cols} columns")
+  }
+  for j in endog {
+    if j < 0 || j >= x.cols {
+      raise Shape("endog index \{j} is not in 0..<\{x.cols}")
+    }
+  }
+  for j in excluded {
+    if j < 0 || j >= z.cols {
+      raise Shape("excluded index \{j} is not in 0..<\{z.cols}")
+    }
+  }
+}
+
+///|
+fn project_regressors(
+  x : @linalg.Mat,
+  z : @linalg.Mat,
+  zqr : @linalg.Qr,
+) -> @linalg.Mat raise RegError {
+  let n = x.rows
+  let k = x.cols
   let xhat = @linalg.Mat::zeros(n, k)
   for j in 0..<k {
     let col = x.column(j)
-    let g = zqr.solve(col)
-    let fitted = z.mul_vec(g) catch { _ => panic() }
+    let coefficients = zqr.solve(col)
+    let fitted = z.mul_vec(coefficients) catch {
+      @linalg.BadShape(msg) => raise Shape(msg)
+      @linalg.RankDeficient(j) => raise Collinear("instrument \{j}")
+    }
     for i in 0..<n {
       xhat.set(i, j, fitted[i])
     }
   }
-  let hqr = @linalg.Qr::new(xhat) catch {
-    @linalg.RankDeficient(j) => raise Collinear(names[j])
-    @linalg.BadShape(msg) => raise Shape(msg)
-  }
-  let params = hqr.solve(y)
-  let fit = x.mul_vec(params) catch { _ => panic() }
-  let resid = FixedArray::makei(n, i => y[i] - fit[i])
-  let mut ssr = 0.0
-  let mut ybar = 0.0
-  let mut utss = 0.0
-  for i in 0..<n {
-    ssr = ssr + resid[i] * resid[i]
-    ybar = ybar + y[i]
-    utss = utss + y[i] * y[i]
-  }
-  ybar = ybar / n.to_double()
-  let mut ctss = 0.0
-  for i in 0..<n {
-    ctss = ctss + (y[i] - ybar) * (y[i] - ybar)
-  }
-  let mut has_intercept = false
-  for j in 0..<k {
-    if is_constant_column(x, j) {
-      has_intercept = true
-    }
-  }
-  // first-stage diagnostics for each endogenous regressor
+  xhat
+}
+
+///|
+fn iv_first_stage(
+  x : @linalg.Mat,
+  z : @linalg.Mat,
+  names : Array[String],
+  endog : Array[Int32],
+  excluded : Array[Int32],
+) -> Array[FirstStage] raise RegError {
   let zn = Array::makei(z.cols, j => "z\{j}")
   let stages : Array[FirstStage] = []
   for j in endog {
@@ -121,19 +169,7 @@ pub fn Iv2sls::fit(
       df_den: fs.df_resid(),
     })
   }
-  {
-    names,
-    nobs: n,
-    k,
-    has_intercept,
-    params,
-    resid,
-    ssr,
-    centered_tss: ctss,
-    uncentered_tss: utss,
-    normalized_cov: hqr.xtx_inverse(),
-    first_stage: stages,
-  }
+  stages
 }
 
 ///|
@@ -154,14 +190,9 @@ pub fn Iv2sls::from_frame(
   vars.append(instruments)
   let cc = df.complete_cases(vars)
   let n = cc.kept.length()
-  let col = (name : String) => {
-    for v in 0..<vars.length() {
-      if vars[v] == name {
-        return cc.columns[v]
-      }
-    }
-    panic()
-  }
+  let exog_offset = 1
+  let endog_offset = exog_offset + exog.length()
+  let instrument_offset = endog_offset + endog.length()
   let xcols : Array[FixedArray[Double]] = []
   let zcols : Array[FixedArray[Double]] = []
   let names : Array[String] = []
@@ -170,21 +201,22 @@ pub fn Iv2sls::from_frame(
     zcols.push(FixedArray::make(n, 1.0))
     names.push("const")
   }
-  for v in exog {
-    xcols.push(col(v))
-    zcols.push(col(v))
-    names.push(v)
+  for i in 0..<exog.length() {
+    let col = cc.columns[exog_offset + i]
+    xcols.push(col)
+    zcols.push(col)
+    names.push(exog[i])
   }
   let endog_idx : Array[Int32] = []
-  for v in endog {
+  for i in 0..<endog.length() {
     endog_idx.push(xcols.length())
-    xcols.push(col(v))
-    names.push(v)
+    xcols.push(cc.columns[endog_offset + i])
+    names.push(endog[i])
   }
   let excluded_idx : Array[Int32] = []
-  for v in instruments {
+  for i in 0..<instruments.length() {
     excluded_idx.push(zcols.length())
-    zcols.push(col(v))
+    zcols.push(cc.columns[instrument_offset + i])
   }
   let x = @linalg.Mat::from_columns(xcols)
   let z = @linalg.Mat::from_columns(zcols)

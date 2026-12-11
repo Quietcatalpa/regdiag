@@ -45,3 +45,48 @@ test "IV with the regressor as its own instrument equals OLS" {
   // an exact first stage has R^2 = 1
   assert_true((iv.first_stage[0].rsquared - 1.0).abs() < 1.0e-12)
 }
+
+///|
+fn assert_iv_fit_shape(
+  names : Array[String],
+  endog : Array[Int32],
+  excluded : Array[Int32],
+  expected : String,
+) -> Unit raise {
+  let cc = iv_frame().complete_cases(["y", "w", "x", "z1", "z2"])
+  let cols = cc.columns
+  let intercept = FixedArray::make(cc.kept.length(), 1.0)
+  let x = @linalg.Mat::from_columns([intercept, cols[1], cols[2]])
+  let z = @linalg.Mat::from_columns([intercept, cols[1], cols[3], cols[4]])
+  try @regdiag.Iv2sls::fit(cols[0], x, z, names, endog~, excluded~) catch {
+    @regdiag.Shape(msg) => assert_eq(msg, expected)
+    err => raise err
+  } noraise {
+    _ => fail("expected Shape: \{expected}")
+  }
+}
+
+///|
+test "low-level 2SLS rejects too few or too many coefficient names" {
+  assert_iv_fit_shape(["const", "w"], [2], [2, 3], "2 names for 3 columns")
+  assert_iv_fit_shape(
+    ["const", "w", "x", "extra"],
+    [2],
+    [2, 3],
+    "4 names for 3 columns",
+  )
+}
+
+///|
+test "low-level 2SLS rejects out-of-range endogenous indices" {
+  let names = ["const", "w", "x"]
+  assert_iv_fit_shape(names, [-1], [2, 3], "endog index -1 is not in 0..<3")
+  assert_iv_fit_shape(names, [3], [2, 3], "endog index 3 is not in 0..<3")
+}
+
+///|
+test "low-level 2SLS rejects out-of-range excluded instrument indices" {
+  let names = ["const", "w", "x"]
+  assert_iv_fit_shape(names, [2], [2, -1], "excluded index -1 is not in 0..<4")
+  assert_iv_fit_shape(names, [2], [2, 4], "excluded index 4 is not in 0..<4")
+}
