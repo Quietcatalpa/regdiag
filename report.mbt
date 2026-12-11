@@ -91,22 +91,29 @@ fn Finding::conclusion(self : Finding) -> String {
 }
 
 ///|
-fn unavailable(e : RegError) -> String {
+fn unavailable_finding(name : String, e : RegError) -> Finding {
   let reason = match e {
     Shape(msg) => msg
     Collinear(name) => "\{name} is collinear in the test regression"
     TooFewObservations(nobs~, k~) =>
       "only \{nobs} observations for \{k} coefficients"
   }
-  "unavailable (\{reason})"
+  {
+    name,
+    statistic: "unavailable (\{reason})",
+    pvalue: @double.not_a_number,
+    flagged: false,
+    advice: "",
+  }
 }
 
 ///|
 /// Runs the standard battery of diagnostics on a fitted model: Breusch-Pagan,
 /// White, Durbin-Watson with exact bounds, Breusch-Godfrey, Ramsey RESET,
 /// Jarque-Bera, VIF and Cook's distance. Tests that need an intercept are
-/// skipped for models without one. RESET is skipped if its augmented model
-/// cannot be estimated.
+/// skipped for models without one. RESET and default Breusch-Godfrey are
+/// skipped if their auxiliary models cannot be estimated. White is reported
+/// as unavailable if its auxiliary model cannot be estimated.
 /// `gq_sort` runs an increasing Goldfeld-Quandt test on the given zero-based
 /// design column (including any intercept). `bg_lags` overrides the default
 /// of `min(10, n / 5)`. Requested tests that cannot be estimated are reported
@@ -151,28 +158,25 @@ fn Ols::report_findings(
       flagged: bp.lm_pvalue < alpha,
       advice: "heteroskedasticity: " + robust_note,
     })
-    let w = self.white()
-    out.push({
-      name: "White",
-      statistic: "LM = \{fmt_fixed(w.lm, 3)}, df = \{fmt_fixed(w.lm_df, 0)}",
-      pvalue: w.lm_pvalue,
-      flagged: w.lm_pvalue < alpha,
-      advice: "heteroskedasticity (or misspecification): " + robust_note,
-    })
+    try self.white() catch {
+      e => out.push(unavailable_finding("White", e))
+    } noraise {
+      w =>
+        out.push({
+          name: "White",
+          statistic: "LM = \{fmt_fixed(w.lm, 3)}, df = \{fmt_fixed(w.lm_df, 0)}",
+          pvalue: w.lm_pvalue,
+          flagged: w.lm_pvalue < alpha,
+          advice: "heteroskedasticity (or misspecification): " + robust_note,
+        })
+    }
   }
   let mut gq_result = None
   if gq_sort is Some(column) {
     let variable = self.names.get(column).unwrap_or("column \{column}")
     let name = gq_name_prefix + variable + ")"
     try self.goldfeld_quandt(sort_by=column) catch {
-      e =>
-        out.push({
-          name,
-          statistic: unavailable(e),
-          pvalue: @double.not_a_number,
-          flagged: false,
-          advice: "",
-        })
+      e => out.push(unavailable_finding(name, e))
     } noraise {
       gq => {
         gq_result = Some(gq)
@@ -206,15 +210,7 @@ fn Ols::report_findings(
     try self.breusch_godfrey(nlags?=bg_lags) catch {
       e =>
         if bg_lags is Some(lags) {
-          out.push({
-            name: "Breusch-Godfrey (\{lags} lags)",
-            statistic: unavailable(e),
-            pvalue: @double.not_a_number,
-            flagged: false,
-            advice: "",
-          })
-        } else {
-          panic()
+          out.push(unavailable_finding("Breusch-Godfrey (\{lags} lags)", e))
         }
     } noraise {
       bg =>

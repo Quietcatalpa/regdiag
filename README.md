@@ -308,7 +308,8 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
 | `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t for classical covariance and the standard normal for HC0–HC3 |
 | `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()` | summary statistics |
-| `m.breusch_pagan(robust=true)`, `m.white()` | heteroskedasticity LM tests (χ² and F forms) |
+| `m.breusch_pagan(robust=true)` | Breusch-Pagan heteroskedasticity LM test (χ² and F forms) |
+| `m.white()` | White heteroskedasticity LM test (χ² and F forms). Raises `RegError` if the auxiliary regression cannot be estimated, including when the full product design leaves no residual degrees of freedom |
 | `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
 | `m.durbin_watson()`, `m.durbin_watson_test(alpha=0.05)` | DW statistic, exact bounds d_L / d_U and the decision |
 | `m.breusch_godfrey(nlags=)` | autocorrelation LM test |
@@ -333,6 +334,8 @@ including `NaN`.
 All three OLS report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
 column index. When `Ols::from_frame` adds an intercept, it occupies index 0.
 The OLS report methods propagate Durbin-Watson errors when the test applies.
+They report an unestimable White test as unavailable and omit an unestimable
+Breusch-Godfrey test when `bg_lags` is omitted.
 
 Conclusions flag tests with `p < alpha` and use the exact Durbin-Watson bounds at `alpha`.
 VIF > 10, Cook's D > 4/n and first-stage F < 10 use their own cutoffs.
@@ -356,7 +359,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 269 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 272 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
@@ -433,6 +436,8 @@ bounds and the verification method are the author's, and every result is checked
   `examples/wage.csv` and the synthetic WLS fixtures are bundled under this project's MIT license.
 * `examples/quickstart/wage.csv` contains the header and the first 30 synthetic records from
   `examples/wage.csv` (MIT).
+* The hand-written White and Breusch-Godfrey error-path tests use the synthetic CSV
+  supplied with the diagnostic error regression cases (MIT).
 * statsmodels 0.15.0 `LikelihoodModelResults.conf_int` with the fitted model's default `use_t`
   and SciPy 1.15.3 `scipy.stats.t.isf` and `scipy.stats.norm.isf` are the references for coefficient
   confidence bounds (both BSD-3-Clause).

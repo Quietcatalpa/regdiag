@@ -22,25 +22,40 @@ pub struct LmTest {
 ///|
 /// Fits an auxiliary regression, dropping any column that is an exact linear
 /// combination of earlier ones (as a rank-deficient least-squares fit would).
-fn aux_fit(y : FixedArray[Double], cols : Array[FixedArray[Double]]) -> Ols {
+fn fit_auxiliary_checked(
+  y : FixedArray[Double],
+  cols : Array[FixedArray[Double]],
+) -> Ols raise RegError {
   let keep = cols.copy()
   let names = Array::makei(keep.length(), j => "c\{j}")
-  while true {
-    let x = @linalg.Mat::from_columns(keep) catch { _ => panic() }
-    let fitted = Some(Ols::fit(y, x, names)) catch {
+  for ;; {
+    let x = @linalg.Mat::from_columns(keep) catch {
+      @linalg.BadShape(msg) => raise Shape(msg)
+      @linalg.RankDeficient(j) =>
+        raise Shape(
+          "unexpected rank deficiency at auxiliary design column \{j}",
+        )
+    }
+    try Ols::fit(y, x, names) catch {
       Collinear(name) => {
-        let j = names.search(name).unwrap()
+        guard names.search(name) is Some(j) else {
+          raise Shape("unknown collinear auxiliary regressor \{name}")
+        }
         keep.remove(j) |> ignore
         names.remove(j) |> ignore
-        None
       }
-      _ => panic()
-    }
-    if fitted is Some(m) {
-      return m
+      e => raise e
+    } noraise {
+      fitted => return fitted
     }
   }
-  panic()
+}
+
+///|
+fn aux_fit(y : FixedArray[Double], cols : Array[FixedArray[Double]]) -> Ols {
+  fit_auxiliary_checked(y, cols) catch {
+    _ => panic()
+  }
 }
 
 ///|
@@ -89,9 +104,20 @@ pub fn Ols::breusch_pagan(self : Ols, robust~ : Bool = true) -> LmTest {
 /// their squares and cross products (columns that duplicate others are
 /// dropped; the degrees of freedom count the remaining ones). The model must
 /// have an intercept.
-pub fn Ols::white(self : Ols) -> LmTest {
+/// Raises `TooFewObservations` when the full product design has no residual
+/// degrees of freedom, before dropping duplicate columns. Raises `Shape` if
+/// the product column count exceeds the Int32 range or the design is invalid.
+pub fn Ols::white(self : Ols) -> LmTest raise RegError {
   let n = self.nobs
   let k = self.k
+  let wide_k = k.to_int64()
+  let product_count = wide_k * (wide_k + 1) / 2
+  if product_count > @int.MAX_VALUE.to_int64() {
+    raise Shape("White auxiliary design has too many columns")
+  }
+  if n.to_int64() <= product_count {
+    raise TooFewObservations(nobs=n, k=product_count.to_int())
+  }
   let cols : Array[FixedArray[Double]] = []
   for a in 0..<k {
     for b in a..<k {
@@ -99,7 +125,7 @@ pub fn Ols::white(self : Ols) -> LmTest {
     }
   }
   let y = FixedArray::makei(n, i => self.resid[i] * self.resid[i])
-  let aux = aux_fit(y, cols)
+  let aux = fit_auxiliary_checked(y, cols)
   let lm = n.to_double() * aux.rsquared()
   let df = aux.df_model()
   {

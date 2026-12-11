@@ -4,6 +4,7 @@ import {
   "Quietcatalpa/regdiag/data",
   "moonbitlang/core/math",
   "moonbitlang/core/double",
+  "moonbitlang/core/int",
 }
 
 import {

@@ -315,3 +315,71 @@ test "report uses the requested level when no diagnostic is flagged" {
   assert_true(text.contains("Confidence level: 97.5%"))
   assert_true(text.contains("No diagnostic flags a problem at the 2.5% level."))
 }
+
+///|
+let small_diagnostic_csv : String =
+  #|y,x1,x2,x3
+  #|1,1,0,0
+  #|2,0,1,0
+  #|4,0,0,1
+  #|7,1,1,0
+  #|3,1,0,1
+
+///|
+test "White reports insufficient degrees of freedom without stopping the OLS report" {
+  let df = @data.parse_csv(small_diagnostic_csv + "\n8,0,1,1\n6,2,3,4")
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x1", "x2", "x3"])
+  let error = try {
+    ignore(m.white())
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(error, Some(@regdiag.TooFewObservations(nobs=7, k=10)))
+  let reason = "unavailable (only 7 observations for 10 coefficients)"
+  let report = m.summary()
+  assert_true(report.contains("Breusch-Pagan (Koenker)     LM = "))
+  assert_true(report.contains("  White                       " + reason + "\n"))
+  assert_true(report.contains("Jarque-Bera                 JB = "))
+  guard m.to_json() is Object(json) &&
+    json.get("diagnostics") is Some(Array(diagnostics)) else {
+    fail("missing OLS diagnostics")
+  }
+  guard diagnostics[1] is Object(white) else {
+    fail("missing White diagnostic after Breusch-Pagan")
+  }
+  assert_eq(white.get("test"), Some(Json::string("White")))
+  assert_eq(white.get("statistic"), Some(Json::string(reason)))
+  assert_eq(white.get("pvalue"), Some(Json::null()))
+  assert_eq(white.get("flagged"), Some(Json::boolean(false)))
+  assert_eq(white.get("advice"), Some(Json::string("")))
+  assert_true(
+    diagnostics.any(item => {
+      item is Object(row) &&
+      row.get("test") == Some(Json::string("Jarque-Bera"))
+    }),
+  )
+}
+
+///|
+test "report retains an unavailable finding for explicitly requested Breusch-Godfrey" {
+  let df = @data.parse_csv(small_diagnostic_csv)
+  let (m, _) = @regdiag.Ols::from_frame(
+    df,
+    "y",
+    ["x1", "x2", "x3"],
+    intercept=false,
+  )
+  let findings = m.diagnose(bg_lags=1)
+  guard findings.search_by(f => f.name == "Breusch-Godfrey (1 lags)") is Some(i) else {
+    fail("missing explicitly requested Breusch-Godfrey diagnostic")
+  }
+  let bg = findings[i]
+  assert_eq(
+    bg.statistic,
+    "unavailable (nlags must be at most 0 for this model)",
+  )
+  assert_true(bg.pvalue.is_nan())
+  assert_false(bg.flagged)
+  assert_eq(bg.advice, "")
+}

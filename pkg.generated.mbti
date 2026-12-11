@@ -183,7 +183,7 @@ pub fn Ols::to_json(Self, cov? : CovType, y_name? : String, gq_sort? : Int32, bg
 pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
 pub fn Ols::vif(Self) -> FixedArray[Double]
 pub fn Ols::wald_f(Self, Array[Int32], CovType) -> (Double, Double)
-pub fn Ols::white(Self) -> LmTest
+pub fn Ols::white(Self) -> LmTest raise RegError
 
 pub struct ResetTest {
   fvalue : Double

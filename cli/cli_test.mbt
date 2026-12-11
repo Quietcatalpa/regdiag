@@ -120,6 +120,29 @@ test "OLS CLI rejects invalid BG lag counts" {
 }
 
 ///|
+test "OLS CLI omits unestimable default BG and still rejects explicit lags" {
+  let small_csv =
+    #|y,x1,x2,x3
+    #|1,1,0,0
+    #|2,0,1,0
+    #|4,0,0,1
+    #|7,1,1,0
+    #|3,1,0,1
+  let args = [
+    "--data", "small.csv", "--y", "y", "--x", "x1,x2,x3", "--no-intercept",
+  ]
+  for output in [[], ["--json"]] {
+    let report = @cli.run(args + output, _ => small_csv)
+    assert_true(report.contains("Jarque-Bera"))
+    assert_false(report.contains("Breusch-Godfrey"))
+    let error = @cli.run(args + ["--bg-lags", "1"] + output, _ => small_csv) catch {
+      @cli.Usage(msg) => msg
+    }
+    assert_eq(error, "--bg-lags 1 is too large for this model (maximum 0)")
+  }
+}
+
+///|
 test "2SLS CLI rejects OLS diagnostic options" {
   for (option, value) in [("--gq-sort", "x2"), ("--bg-lags", "2")] {
     assert_eq(
