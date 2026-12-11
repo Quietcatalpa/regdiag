@@ -1,4 +1,11 @@
 ///|
+/// Command-line usage and option summary printed by `--help` and error messages.
+///
+/// ```mbt check
+/// test {
+///   assert_true(@cli.usage.contains("usage: regdiag"))
+/// }
+/// ```
 pub let usage : String =
   #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
   #|               [--robust hc0|hc1|hc2|hc3|hac] [--hac-lags N]

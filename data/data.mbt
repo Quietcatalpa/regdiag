@@ -24,7 +24,13 @@ pub(all) suberror DataError {
 }
 
 ///|
-/// Cell texts treated as missing (after trimming spaces).
+/// Cell texts treated as missing (after trimming spaces) by `parse_csv`.
+///
+/// ```mbt check
+/// test {
+///   assert_true(@data.default_na_values.contains("NA"))
+/// }
+/// ```
 pub let default_na_values : Array[String] = [
   "", "NA", "N/A", "NaN", "nan", ".", "NULL", "null",
 ]
@@ -33,14 +39,30 @@ pub let default_na_values : Array[String] = [
 /// A numeric table: `values[c][r]` is meaningful only when `missing[c][r]`
 /// is false.
 pub struct DataFrame {
+  /// Column names in table order.
   names : Array[String]
+  /// Column-major numeric storage (`values[col][row]`); missing cells hold `NaN`.
   values : Array[FixedArray[Double]]
+  /// Column-major missing-value flags (`missing[col][row]`).
   missing : Array[FixedArray[Bool]]
+  /// Number of rows in each column.
   rows : Int32
 }
 
 ///|
-/// Builds a table from columns without missing values.
+/// Builds a `DataFrame` from complete numeric columns without missing values.
+///
+/// `names` and `columns` must have the same length, all names must be unique,
+/// and every column must have the same row count.
+/// Raises `DataError::RaggedRow` when column counts or column lengths differ,
+/// and `DataError::DuplicateColumn` when a name appears more than once.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.DataFrame::from_columns(["y", "x"], [[1.0, 2.0], [3.0, 4.0]])
+///   inspect(df.rows, content="2")
+/// }
+/// ```
 pub fn DataFrame::from_columns(
   names : Array[String],
   columns : Array[FixedArray[Double]],
@@ -75,10 +97,25 @@ fn check_unique(names : Array[String]) -> Unit raise DataError {
 }
 
 ///|
-/// Parses CSV text with a header line into a numeric table.
-/// `na_values` replaces the default markers and matches trimmed cell text.
-/// With `columns`, only those columns are converted, in header order.
-/// Every record must still match the header width.
+/// Parses UTF-8 CSV text with a header line into a numeric `DataFrame`.
+///
+/// `na_values` replaces `default_na_values` and matches trimmed cell text.
+/// When `columns` is given, only those columns are converted (in header order),
+/// while every row's field count is still checked against the header width.
+/// Raises `DataError::EmptyInput` when no header record exists,
+/// `DataError::UnterminatedQuote` for an unclosed quote,
+/// `DataError::DuplicateColumn` for repeated trimmed headers,
+/// `DataError::RaggedRow` when a row has the wrong field count,
+/// `DataError::NotNumeric` when a converted cell is neither finite nor in `na_values`,
+/// and `DataError::UnknownColumn` when a requested name in `columns` is absent.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x,note\n1,2,ok\nNA,4,skip\n", columns=["y", "x"])
+///   inspect(df.rows, content="2")
+///   inspect(df.missing_count("y"), content="1")
+/// }
+/// ```
 pub fn parse_csv(
   text : String,
   na_values~ : Array[String] = default_na_values,
@@ -138,7 +175,16 @@ fn parse_number(cell : String) -> Double raise {
 }
 
 ///|
-/// Index of a column by name.
+/// Returns the zero-based column index for `name`.
+///
+/// Raises `DataError::UnknownColumn` if `name` is not in the table.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,2\n")
+///   inspect(df.index_of("x"), content="1")
+/// }
+/// ```
 pub fn DataFrame::index_of(
   self : DataFrame,
   name : String,
@@ -152,7 +198,16 @@ pub fn DataFrame::index_of(
 }
 
 ///|
-/// Number of missing cells in a column.
+/// Returns the number of missing cells in column `name`.
+///
+/// Raises `DataError::UnknownColumn` if `name` is not in the table.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,NA\n2,3\n")
+///   inspect(df.missing_count("x"), content="1")
+/// }
+/// ```
 pub fn DataFrame::missing_count(
   self : DataFrame,
   name : String,
@@ -183,8 +238,19 @@ pub struct CompleteCases {
 }
 
 ///|
-/// Listwise deletion: keeps the rows where every one of `names` is present
-/// and records the rest.
+/// Listwise deletion: keeps the rows where every variable in `names` is
+/// present and records the dropped row indices and per-variable counts.
+///
+/// Raises `DataError::UnknownColumn` if any name in `names` is not in the table.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,2\nNA,4\n3,6\n")
+///   let cc = df.complete_cases(["y", "x"])
+///   inspect(cc.kept.length(), content="2")
+///   inspect(cc.summary(), content="1 of 3 rows dropped for missing values (y: 1)")
+/// }
+/// ```
 pub fn DataFrame::complete_cases(
   self : DataFrame,
   names : Array[String],
@@ -214,8 +280,19 @@ pub fn DataFrame::complete_cases(
 }
 
 ///|
-/// One line describing the dropped rows, e.g.
-/// `"2 of 50 rows dropped for missing values (educ: 2, exper: 1)"`.
+/// One-line summary describing dropped rows, e.g.
+/// `"2 of 50 rows dropped for missing values (educ: 2, exper: 1)"` or
+/// `"no rows dropped (50 complete)"`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,2\n3,4\n")
+///   inspect(
+///     df.complete_cases(["y", "x"]).summary(),
+///     content="no rows dropped (2 complete)",
+///   )
+/// }
+/// ```
 pub fn CompleteCases::summary(self : CompleteCases) -> String {
   let total = self.kept.length() + self.dropped.length()
   if self.dropped.length() == 0 {

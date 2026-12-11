@@ -10,6 +10,14 @@
 /// does not change the result when the model has an intercept), and `R^2` is
 /// clipped below `1 - 1e-15`. Exactly collinear designs never reach this
 /// point because `Ols::fit` rejects them. Rule of thumb: above 10 is high.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n2,1\n4,2\n6,3\n8,4\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   assert_true((m.vif()[1] - 1.0).abs() < 1.0e-12)
+/// }
+/// ```
 pub fn Ols::vif(self : Ols) -> FixedArray[Double] {
   let n = self.nobs
   let k = self.k
@@ -70,6 +78,15 @@ pub struct JarqueBera {
 
 ///|
 /// Jarque-Bera test that the residuals are normally distributed.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1.0,1\n2.9,2\n2.1,3\n5.3,4\n3.9,5\n8.8,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let jb = m.jarque_bera()
+///   assert_true(jb.statistic >= 0.0 && jb.pvalue <= 1.0)
+/// }
+/// ```
 pub fn Ols::jarque_bera(self : Ols) -> JarqueBera {
   let n = self.nobs.to_double()
   let mut mean = 0.0

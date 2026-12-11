@@ -38,6 +38,15 @@ fn Ols::subsample_ssr(
 /// full-rank design. The classical F reference assumes common error variance.
 /// Raises `Shape` for an invalid split or sort column, or an undefined F
 /// statistic. Raises `Collinear` when a segment has dependent columns.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,1\n2.1,2\n2.9,3\n4.2,4\n4.8,5\n6.3,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let c = m.chow(split=3)
+///   assert_eq((c.df1, c.df2), (2.0, 2.0))
+/// }
+/// ```
 pub fn Ols::chow(
   self : Ols,
   split~ : Int32,

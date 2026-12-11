@@ -201,8 +201,29 @@ fn write_diagnostics(
 }
 
 ///|
-/// EViews-style text report for the given covariance type, with the
-/// diagnostics below the table. `alpha` controls confidence and significance.
+/// EViews-style text report for `cov` (default `NonRobust`), with the
+/// diagnostic suite and conclusions below the fit statistics.
+///
+/// `y_name` labels the dependent variable (default `"y"`), `missing_note`
+/// displays dropped-row information (such as `CompleteCases::summary()`), and
+/// `rows`, `gq_sort`, `bg_lags`, `chow_break`, `chow_sort`, and `alpha` are
+/// forwarded to `Ols::diagnose`.
+/// Raises `RegError::Shape` unless `0 < alpha < 1`, or `RegError` from a
+/// requested Chow test.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,1\n2.1,2\n2.9,3\n4.2,4\n4.8,5\n6.3,6\n")
+///   let (m, cc) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let report = m.summary(
+///     cov=HC3,
+///     y_name="y",
+///     missing_note=cc.summary(),
+///     rows=cc.kept,
+///   )
+///   assert_true(report.contains("Dependent Variable: y"))
+/// }
+/// ```
 pub fn Ols::summary(
   self : Ols,
   cov~ : CovType = NonRobust,
@@ -235,7 +256,21 @@ pub fn Ols::summary(
 }
 
 ///|
-/// EViews-style weighted coefficient and fit summary.
+/// EViews-style weighted coefficient and fit summary for `cov` (default
+/// `NonRobust`).
+///
+/// `y_name` labels the dependent variable (default `"y"`), `missing_note`
+/// displays dropped-row information, and `alpha` sets the confidence level
+/// `1 - alpha` (default `0.05`).
+/// Raises `RegError::Shape` unless `0 < alpha < 1`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x,w\n2,1,1\n4,2,2\n6,3,1\n8,4,2\n")
+///   let (m, _) = @regdiag.Wls::from_frame(df, "y", ["x"], "w")
+///   assert_true(m.summary().contains("Method: Weighted Least Squares (WLS)"))
+/// }
+/// ```
 pub fn Wls::summary(
   self : Wls,
   cov~ : CovType = NonRobust,
@@ -274,7 +309,25 @@ pub fn Wls::summary(
 }
 
 ///|
-/// Two-stage least-squares coefficient and first-stage report.
+/// Two-stage least-squares coefficient table, structural R-squared, and
+/// first-stage F diagnostics as an EViews-style text report.
+///
+/// `y_name` labels the dependent variable (default `"y"`), `missing_note`
+/// displays dropped-row information, and `alpha` sets the confidence level
+/// `1 - alpha` (default `0.05`).
+/// Raises `RegError::Shape` unless `0 < alpha < 1`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,w,x,z\n3.1,1,1.1,1.0\n4.9,0,2.0,2.1\n7.2,1,2.9,3.0\n8.8,0,4.1,4.0\n11.1,1,5.0,5.1\n",
+///   )
+///   let (m, _) = @regdiag.Iv2sls::from_frame(df, "y", exog=["w"], endog=["x"], instruments=[
+///     "z",
+///   ])
+///   assert_true(m.summary().contains("Method: Two-Stage Least Squares"))
+/// }
+/// ```
 pub fn Iv2sls::summary(
   self : Iv2sls,
   y_name~ : String = "y",

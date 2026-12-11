@@ -4,8 +4,17 @@
 // to the auxiliary regression when the model has none).
 
 ///|
-/// `sum (e_t - e_{t-1})^2 / sum e_t^2`; about 2 without first-order
-/// autocorrelation, towards 0 for positive and towards 4 for negative.
+/// Durbin-Watson statistic `sum (e_t - e_{t-1})^2 / sum e_t^2`; about 2 without
+/// first-order autocorrelation, towards 0 for positive and towards 4 for
+/// negative autocorrelation.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,1\n3,2\n2,3\n5,4\n4,5\n7,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   assert_true(m.durbin_watson() > 2.0)
+/// }
+/// ```
 pub fn Ols::durbin_watson(self : Ols) -> Double {
   let e = self.resid
   let mut num = 0.0
@@ -22,8 +31,22 @@ pub fn Ols::durbin_watson(self : Ols) -> Double {
 ///|
 /// Breusch-Godfrey test for autocorrelation up to order `nlags` (default
 /// `min(10, n / 5)`): residuals are regressed on the regressors and their own
-/// lags 1..nlags (zeros before the sample). LM = `n R^2 ~ chi2(nlags)`; the
+/// lags `1..nlags` (zeros before the sample). `LM = n R^2 ~ chi2(nlags)`; the
 /// F form tests the lag coefficients jointly.
+///
+/// Raises `RegError::Shape` when `nlags < 1` or `nlags` exceeds the auxiliary
+/// regression's residual capacity, or `RegError::Collinear` /
+/// `RegError::TooFewObservations` if the auxiliary regression fails.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,x\n1,1\n3,2\n2,3\n5,4\n4,5\n7,6\n6,7\n9,8\n8,9\n11,10\n",
+///   )
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   inspect(m.breusch_godfrey(nlags=1).lm_df, content="1")
+/// }
+/// ```
 pub fn Ols::breusch_godfrey(
   self : Ols,
   nlags? : Int32,

@@ -45,7 +45,18 @@ fn cooks_distance_from_internal(
 }
 
 ///|
-/// Influence measures for every observation.
+/// Closed-form leave-one-out influence measures for every observation
+/// (leverage, internal/external studentised residuals, Cook's distance and
+/// p-values, DFFITS, and per-coefficient DFBETAS).
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1.0,1\n2.9,2\n2.1,3\n5.3,4\n3.9,5\n8.8,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let inf = m.influence()
+///   inspect(inf.cooks_d.length(), content="6")
+/// }
+/// ```
 pub fn Ols::influence(self : Ols) -> Influence {
   let n = self.nobs
   let k = self.k

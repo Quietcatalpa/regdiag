@@ -1,36 +1,40 @@
 # Changelog
 
-## Unreleased
+All notable changes to this project will be documented in this file.
 
-- Hardened CSV parsing in `@data.split_csv` and `@data.parse_csv`: supports
-  RFC 4180 quoted fields (embedded commas, `""` escaped quotes, and embedded
-  `CR`/`LF`/`CRLF` line breaks), a leading UTF-8 BOM, `CRLF`/`LF`/`CR` line
-  endings, blank lines at any position including EOF, and trimmed header names
-  before duplicate checks.
-- Added an optional `columns? : Array[String]` parameter to `@data.parse_csv`
-  to convert only the requested columns (in header order) while still
-  validating every row's field count and reporting 1-based physical line
-  numbers and trimmed column names on `RaggedRow`, `NotNumeric`, and
-  `UnterminatedQuote`.
-- Added `--na TOKENS` to the CLI to replace default missing-value markers with a
-  comma-separated, trimmed list, and restricted CLI CSV numeric conversion to
-  the columns used by the requested model.
-- Added `Ols::chow(split=, sort_by=)` to test coefficient equality at a specified
-  split. OLS reporting accepts `chow_break=` and `chow_sort=`, and the CLI
-  exposes `--chow-break N` and `--chow-sort VAR` for text and JSON reports.
-- Added `CovType::HAC(maxlags=...)` with an unsigned lag count for OLS and WLS.
-  HAC uses the Bartlett kernel and normal coefficient inference without a
-  small-sample correction. The CLI accepts `--robust hac` and an optional
-  `--hac-lags N` and reports the selected lag count in text and JSON.
-- The White test signature changed from `Ols::white(self : Ols) -> LmTest` to
-  `Ols::white(self : Ols) -> LmTest raise RegError`. Direct callers must propagate
-  or catch `RegError`.
-- OLS reports continue when White's auxiliary regression fails and show White as
-  unavailable with a JSON `null` p-value. When the default Breusch-Godfrey test
-  fails, the report continues and omits that finding. Explicit lag requests
-  still yield an unavailable finding or a CLI validation error.
-- Low-level `Iv2sls::fit` raises `RegError::Shape` when the number of names
-  differs from the number of columns in `x`, an `endog` index is outside `x`,
-  or an `excluded` index is outside `z`. Invalid indices could previously
-  abort at runtime, and a name count mismatch could abort or produce an
-  inconsistent model. The signature and error variants are unchanged.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `Ols::chow(split=, sort_by=)` and `ChowTest` to test coefficient equality across a specified break, with `chow_break=` and `chow_sort=` in `Ols::diagnose`, `Ols::summary`, and `Ols::to_json`, plus `--chow-break N` and `--chow-sort VAR` in the CLI.
+- `CovType::HAC(maxlags=...)` (Newey-West covariance with a Bartlett kernel and normal coefficient inference without a small-sample correction) for OLS and WLS, plus `--robust hac` and `--hac-lags N` in the CLI.
+- Optional `columns? : Array[String]` parameter on `@data.parse_csv` to convert only requested columns (in header order) while still validating every row's field count and reporting 1-based physical line numbers and trimmed column names on `RaggedRow`, `NotNumeric`, and `UnterminatedQuote`.
+- CLI `--na TOKENS` to replace default missing-value markers with a comma-separated, trimmed list, and restricted CLI CSV numeric conversion to columns used by the requested model.
+- Complete `///` API doc comments across all public packages (`regdiag`, `cli`, `data`, `dist`, `linalg`) with executable doc tests (`mbt check`), and this `CHANGELOG.md`.
+
+### Changed
+
+- Hardened CSV parsing in `@data.split_csv` and `@data.parse_csv` to support RFC 4180 quoted fields (embedded commas, `""` escaped quotes, and embedded `CR`/`LF`/`CRLF` line breaks), a leading UTF-8 BOM, `CRLF`/`LF`/`CR` line endings, unquoted blank lines at any position including EOF, and trimmed header names before duplicate checks.
+- Changed `Ols::white` from `Ols::white(self : Ols) -> LmTest` to `Ols::white(self : Ols) -> LmTest raise RegError` so insufficient degrees of freedom or invalid auxiliary designs raise `RegError` instead of panicking; direct callers must propagate or catch `RegError`.
+- OLS reports (`diagnose`, `summary`, `to_json`) continue when White's auxiliary regression fails (reporting White as unavailable with a JSON `null` p-value) and omit the default Breusch-Godfrey test when unestimable while still reporting explicit `bg_lags` requests as unavailable or CLI validation errors.
+- Low-level `Iv2sls::fit` validates `names`, `endog`, and `excluded` bounds upfront and raises `RegError::Shape` on mismatches instead of aborting or producing an inconsistent model; the signature and error variants are unchanged.
+- Separated OLS diagnostic orchestration, text formatting, and JSON serialization (`report_findings.mbt`, `report_text.mbt`, `report_json.mbt`, `report_common.mbt`), separated CLI argument parsing, CSV loading, and model dispatch (`cli/args.mbt`, `cli/csv.mbt`, `cli/models.mbt`), unified the Wald F statistic kernel, and made OLS report Cook's distance screening single-pass (`O(n)` time, `O(1)` extra space).
+- Reorganized `README.md` with a table of contents, concise top quick-start layout, API overview table, and deduplicated walkthrough sections.
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- **Linear algebra (`linalg`)**: dense row-major `Mat`, Householder `Qr` decomposition with `rank_tolerance` collinearity detection, triangular solvers (`solve_upper`, `upper_inverse`), Cholesky SPD inversion (`spd_inverse`), and cyclic Jacobi `symmetric_eigenvalues`.
+- **Statistical distributions (`dist`)**: `ln_gamma`, `gamma_inc`, `beta_inc`, `erfc`, and upper/lower/inverse tail functions for standard normal (`normal_cdf`, `normal_sf`, `normal_isf`), Student's t (`t_sf`, `t_two_sided`, `t_isf`), chi-square (`chi2_sf`), and F (`f_sf`, `f_cdf`) distributions.
+- **Data tables (`data`)**: `DataFrame`, `parse_csv` with explicit missing-value markers (`default_na_values`, custom `na_values`), `CompleteCases` listwise deletion with per-variable drop counts, and `DataError` diagnostics.
+- **Linear regression models**:
+  - `Ols` (`fit`, `from_frame`) with classical (`NonRobust`) and heteroskedasticity-robust (`HC0`–`HC3`) covariance matrices, standard errors, t/z statistics, p-values, confidence intervals (`conf_int` with configurable `alpha`), `wald_f`, R², adjusted R², F-statistic, AIC, BIC, log-likelihood, and condition number.
+  - `Wls` (`fit`, `from_frame`) with precision-weight validation (`WeightError`), classical and `HC0`–`HC3` inference, confidence intervals, weighted R², and F statistics.
+  - `Iv2sls` (`fit`, `from_frame`) two-stage least squares with structural residuals and per-endogenous `FirstStage` R² and F diagnostics.
+- **Regression diagnostics**: Breusch-Pagan (Koenker studentised and classical forms), White, Goldfeld-Quandt, Durbin-Watson statistic and exact critical bounds (`dw_critical_bounds`, `durbin_watson_test` via Imhof's formula with adaptive Gauss-Kronrod quadrature and Illinois regula falsi), Breusch-Godfrey (`breusch_godfrey` with configurable `nlags`), Ramsey RESET (`ramsey_reset`), `vif`, `jarque_bera`, and closed-form leave-one-out `influence` (leverage, internal/external studentised residuals, Cook's distance and p-values, DFFITS, DFBETAS).
+- **Reporting and CLI**: EViews-style text reports (`summary`), structured JSON reports (`to_json`), diagnostic findings (`diagnose`), and the `cli::run` / `cmd/main` command-line interface supporting OLS, WLS, 2SLS, `--robust`, `--alpha`, `--no-intercept`, `--weights`, `--gq-sort`, `--bg-lags`, `--endog`, `--instruments`, and `--json`.
+- **Examples and golden verification**: bundled synthetic `examples/wage.csv` dataset, `examples/wage_influence` influence example, reviewer quick start (`examples/quickstart`), and Python golden test suite (`tools/gen_golden.py`) verified against statsmodels 0.15.0 and SciPy 1.15.3.

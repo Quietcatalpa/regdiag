@@ -15,21 +15,41 @@ pub(all) suberror LinalgError {
 }
 
 ///|
-/// A dense `rows x cols` matrix stored row by row.
+/// A dense `rows x cols` matrix stored in row-major order.
 pub struct Mat {
+  /// Number of rows.
   rows : Int32
+  /// Number of columns.
   cols : Int32
+  /// Row-major entries (`data[i * cols + j]`).
   data : FixedArray[Double]
 }
 
 ///|
-/// A zero matrix.
+/// Returns a `rows x cols` matrix filled with zeros.
+///
+/// ```mbt check
+/// test {
+///   let m = @linalg.Mat::zeros(2, 3)
+///   inspect(m.at(1, 2), content="0")
+/// }
+/// ```
 pub fn Mat::zeros(rows : Int32, cols : Int32) -> Mat {
   { rows, cols, data: FixedArray::make(rows * cols, 0.0), }
 }
 
 ///|
-/// Builds a matrix from rows of equal length.
+/// Builds a matrix from `rows` of equal length.
+///
+/// Raises `LinalgError::BadShape` if any row has a different length from the
+/// first row.
+///
+/// ```mbt check
+/// test {
+///   let m = @linalg.Mat::from_rows([[1.0, 2.0], [3.0, 4.0]])
+///   inspect(m.at(1, 0), content="3")
+/// }
+/// ```
 pub fn Mat::from_rows(rows : Array[Array[Double]]) -> Mat raise LinalgError {
   let r = rows.length()
   let c = if r == 0 { 0 } else { rows[0].length() }
@@ -46,7 +66,17 @@ pub fn Mat::from_rows(rows : Array[Array[Double]]) -> Mat raise LinalgError {
 }
 
 ///|
-/// Builds a matrix whose columns are the given vectors (all of one length).
+/// Builds a matrix whose columns are `cols` (all of equal length).
+///
+/// Raises `LinalgError::BadShape` if any column has a different length from the
+/// first column.
+///
+/// ```mbt check
+/// test {
+///   let m = @linalg.Mat::from_columns([[1.0, 2.0], [3.0, 4.0]])
+///   inspect(m.at(0, 1), content="3")
+/// }
+/// ```
 pub fn Mat::from_columns(
   cols : Array[FixedArray[Double]],
 ) -> Mat raise LinalgError {
@@ -67,7 +97,15 @@ pub fn Mat::from_columns(
 }
 
 ///|
-/// The `n x n` identity.
+/// Returns the `n x n` identity matrix.
+///
+/// ```mbt check
+/// test {
+///   let id = @linalg.Mat::identity(2)
+///   inspect(id.at(0, 0), content="1")
+///   inspect(id.at(0, 1), content="0")
+/// }
+/// ```
 pub fn Mat::identity(n : Int32) -> Mat {
   let m = Mat::zeros(n, n)
   for i in 0..<n {
@@ -120,6 +158,16 @@ pub fn Mat::transpose(self : Mat) -> Mat {
 
 ///|
 /// Matrix product `self * other`.
+///
+/// Raises `LinalgError::BadShape` if `self.cols != other.rows`.
+///
+/// ```mbt check
+/// test {
+///   let a = @linalg.Mat::from_rows([[1.0, 2.0], [3.0, 4.0]])
+///   let b = a.mul(@linalg.Mat::identity(2))
+///   inspect(b.at(1, 0), content="3")
+/// }
+/// ```
 pub fn Mat::mul(self : Mat, other : Mat) -> Mat raise LinalgError {
   if self.cols != other.rows {
     raise BadShape(
@@ -143,6 +191,17 @@ pub fn Mat::mul(self : Mat, other : Mat) -> Mat raise LinalgError {
 
 ///|
 /// Matrix-vector product `self * x`.
+///
+/// Raises `LinalgError::BadShape` if `x.length() != self.cols`.
+///
+/// ```mbt check
+/// test {
+///   let a = @linalg.Mat::from_rows([[1.0, 2.0], [3.0, 4.0]])
+///   let v = a.mul_vec([1.0, 1.0])
+///   inspect(v[0], content="3")
+///   inspect(v[1], content="7")
+/// }
+/// ```
 pub fn Mat::mul_vec(
   self : Mat,
   x : FixedArray[Double],
@@ -183,7 +242,13 @@ pub fn Mat::gram(self : Mat) -> Mat {
 }
 
 ///|
-/// Dot product.
+/// Dot product of equal-length vectors `a` and `b`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@linalg.dot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]), content="32")
+/// }
+/// ```
 pub fn dot(a : FixedArray[Double], b : FixedArray[Double]) -> Double {
   let mut s = 0.0
   for i in 0..<a.length() {
@@ -198,12 +263,15 @@ pub fn dot(a : FixedArray[Double], b : FixedArray[Double]) -> Double {
 /// `r` is the `cols x cols` upper triangle; the Householder vectors are kept
 /// so that `Q` can be applied without being formed.
 pub struct Qr {
+  /// Number of rows of the factorised matrix.
   rows : Int32
+  /// Number of columns of the factorised matrix.
   cols : Int32
   /// Householder vectors, column `k` holds `v_k` in rows `k..<rows`.
   priv v : Mat
   /// `beta_k = 2 / (v_k' v_k)` (zero when the column was already reduced).
   priv beta : FixedArray[Double]
+  /// `cols x cols` upper-triangular factor `R`.
   r : Mat
 }
 
@@ -215,6 +283,18 @@ pub let rank_tolerance : Double = 1.0e-10
 ///|
 /// Factorises `x` and checks that it has full column rank: column `j` is
 /// rejected when `|R[j][j]| <= rank_tolerance * ||x_j||`.
+///
+/// Raises `LinalgError::BadShape` if `x.rows < x.cols`, and
+/// `LinalgError::RankDeficient(j)` if column `j` is rank-deficient.
+///
+/// ```mbt check
+/// test {
+///   let x = @linalg.Mat::from_rows([[1.0, 1.0], [1.0, 2.0], [1.0, 3.0]])
+///   let b = @linalg.Qr::new(x).solve([2.0, 4.0, 6.0])
+///   assert_true((b[0] - 0.0).abs() < 1.0e-12)
+///   assert_true((b[1] - 2.0).abs() < 1.0e-12)
+/// }
+/// ```
 pub fn Qr::new(x : Mat) -> Qr raise LinalgError {
   let m = x.rows
   let n = x.cols
@@ -384,8 +464,20 @@ pub fn upper_inverse(r : Mat) -> Mat {
 }
 
 ///|
-/// Inverse of a symmetric positive definite matrix via Cholesky; raises
-/// `RankDeficient(j)` if a pivot is not positive.
+/// Inverse of a symmetric positive definite matrix `a` via Cholesky.
+///
+/// Raises `LinalgError::BadShape` if `a` is not square, and
+/// `LinalgError::RankDeficient(j)` if a Cholesky pivot at column `j` is not
+/// positive.
+///
+/// ```mbt check
+/// test {
+///   let a = @linalg.Mat::from_rows([[2.0, 0.0], [0.0, 4.0]])
+///   let inv = @linalg.spd_inverse(a)
+///   assert_true((inv.at(0, 0) - 0.5).abs() < 1.0e-14)
+///   assert_true((inv.at(1, 1) - 0.25).abs() < 1.0e-14)
+/// }
+/// ```
 pub fn spd_inverse(a : Mat) -> Mat raise LinalgError {
   let n = a.rows
   if a.cols != n {
@@ -427,7 +519,16 @@ pub fn spd_inverse(a : Mat) -> Mat raise LinalgError {
 }
 
 ///|
-/// Eigenvalues of a symmetric matrix (cyclic Jacobi), sorted ascending.
+/// Eigenvalues of a symmetric matrix `a` (cyclic Jacobi), sorted ascending.
+///
+/// Raises `LinalgError::BadShape` if `a` is not square.
+///
+/// ```mbt check
+/// test {
+///   let ev = @linalg.symmetric_eigenvalues(@linalg.Mat::identity(2))
+///   assert_eq(ev, [1.0, 1.0])
+/// }
+/// ```
 pub fn symmetric_eigenvalues(a : Mat) -> FixedArray[Double] raise LinalgError {
   let n = a.rows
   if a.cols != n {

@@ -24,7 +24,14 @@ let lanczos : FixedArray[Double] = [
 let pi : Double = 3.141592653589793
 
 ///|
-/// `ln |Gamma(x)|`.
+/// Natural logarithm of the gamma function, `ln |Gamma(x)|`, for `x > 0`
+/// (and non-integer negative `x` via the reflection formula).
+///
+/// ```mbt check
+/// test {
+///   assert_true(@dist.ln_gamma(1.0).abs() < 1.0e-14)
+/// }
+/// ```
 pub fn ln_gamma(x : Double) -> Double {
   if x < 0.5 {
     // reflection: Gamma(x) Gamma(1 - x) = pi / sin(pi x)
@@ -40,8 +47,17 @@ pub fn ln_gamma(x : Double) -> Double {
 }
 
 ///|
-/// Regularised lower and upper incomplete gamma `(P(a, x), Q(a, x))`, each
-/// computed so that the smaller one keeps full relative accuracy.
+/// Regularised lower and upper incomplete gamma functions `(P(a, x), Q(a, x))`
+/// for shape `a > 0` and argument `x >= 0`, each computed so that the smaller
+/// one keeps full relative accuracy.
+///
+/// ```mbt check
+/// test {
+///   let (p, q) = @dist.gamma_inc(1.0, 0.0)
+///   inspect(p, content="0")
+///   inspect(q, content="1")
+/// }
+/// ```
 pub fn gamma_inc(a : Double, x : Double) -> (Double, Double) {
   if x <= 0.0 {
     return (0.0, 1.0)
@@ -138,8 +154,16 @@ fn beta_cf(a : Double, b : Double, x : Double) -> Double {
 }
 
 ///|
-/// Regularised incomplete beta `(I_x(a, b), 1 - I_x(a, b))`, the smaller of
-/// the two computed directly.
+/// Regularised incomplete beta `(I_x(a, b), 1 - I_x(a, b))` for `a > 0`,
+/// `b > 0`, and `x` in `[0, 1]`, with the smaller tail computed directly.
+///
+/// ```mbt check
+/// test {
+///   let (lo, hi) = @dist.beta_inc(1.0, 1.0, 0.25)
+///   assert_true((lo - 0.25).abs() < 1.0e-14)
+///   assert_true((hi - 0.75).abs() < 1.0e-14)
+/// }
+/// ```
 pub fn beta_inc(a : Double, b : Double, x : Double) -> (Double, Double) {
   if x <= 0.0 {
     return (0.0, 1.0)
@@ -162,7 +186,13 @@ pub fn beta_inc(a : Double, b : Double, x : Double) -> (Double, Double) {
 }
 
 ///|
-/// Complementary error function.
+/// Complementary error function `erfc(x) = 1 - erf(x)`.
+///
+/// ```mbt check
+/// test {
+///   assert_true((@dist.erfc(0.0) - 1.0).abs() < 1.0e-14)
+/// }
+/// ```
 pub fn erfc(x : Double) -> Double {
   if x >= 0.0 {
     gamma_inc(0.5, x * x).1
@@ -172,19 +202,38 @@ pub fn erfc(x : Double) -> Double {
 }
 
 ///|
-/// Standard normal CDF.
+/// Standard normal cumulative distribution function `P(Z <= x)`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.normal_cdf(0.0), content="0.5")
+/// }
+/// ```
 pub fn normal_cdf(x : Double) -> Double {
   0.5 * erfc(-x / 2.0.sqrt())
 }
 
 ///|
-/// Standard normal upper tail `P(Z > x)`.
+/// Standard normal upper tail (survival function) `P(Z > x)`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.normal_sf(0.0), content="0.5")
+/// }
+/// ```
 pub fn normal_sf(x : Double) -> Double {
   0.5 * erfc(x / 2.0.sqrt())
 }
 
 ///|
-/// Upper tail of Student's t with `df` degrees of freedom, `P(T > t)`.
+/// Upper tail of Student's t distribution with `df > 0` degrees of freedom,
+/// `P(T > t)`.
+///
+/// ```mbt check
+/// test {
+///   assert_true((@dist.t_sf(0.0, 10.0) - 0.5).abs() < 1.0e-14)
+/// }
+/// ```
 pub fn t_sf(t : Double, df : Double) -> Double {
   let x = df / (df + t * t)
   let tail = 0.5 * beta_inc(0.5 * df, 0.5, x).0
@@ -196,13 +245,27 @@ pub fn t_sf(t : Double, df : Double) -> Double {
 }
 
 ///|
-/// Two-sided p-value of a t statistic, `P(|T| > |t|)`.
+/// Two-sided p-value of a Student's t statistic with `df > 0` degrees of
+/// freedom, `P(|T| > |t|)`.
+///
+/// ```mbt check
+/// test {
+///   assert_true((@dist.t_two_sided(0.0, 10.0) - 1.0).abs() < 1.0e-14)
+/// }
+/// ```
 pub fn t_two_sided(t : Double, df : Double) -> Double {
   beta_inc(0.5 * df, 0.5, df / (df + t * t)).0
 }
 
 ///|
-/// Upper tail of the chi-square distribution, `P(X > x)`.
+/// Upper tail of the chi-square distribution with `df > 0` degrees of freedom,
+/// `P(X > x)`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.chi2_sf(0.0, 2.0), content="1")
+/// }
+/// ```
 pub fn chi2_sf(x : Double, df : Double) -> Double {
   if x <= 0.0 {
     1.0
@@ -212,7 +275,14 @@ pub fn chi2_sf(x : Double, df : Double) -> Double {
 }
 
 ///|
-/// Upper tail of the F distribution, `P(F > f)`.
+/// Upper tail of the F distribution with `(df1, df2)` degrees of freedom,
+/// `P(F > f)`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.f_sf(0.0, 2.0, 10.0), content="1")
+/// }
+/// ```
 pub fn f_sf(f : Double, df1 : Double, df2 : Double) -> Double {
   if f <= 0.0 {
     1.0
@@ -246,7 +316,14 @@ fn invert_sf(sf : (Double) -> Double, q : Double) -> Double {
 }
 
 ///|
-/// Inverse upper tail of Student's t: the `t` with `P(T > t) = q`.
+/// Inverse upper tail of Student's t with `df > 0` degrees of freedom:
+/// returns `t` such that `P(T > t) = q` for `0 < q < 1`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.t_isf(0.5, 10.0), content="0")
+/// }
+/// ```
 pub fn t_isf(q : Double, df : Double) -> Double {
   if q == 0.5 {
     0.0
@@ -258,7 +335,14 @@ pub fn t_isf(q : Double, df : Double) -> Double {
 }
 
 ///|
-/// Inverse upper tail of the standard normal: the `z` with `P(Z > z) = q`.
+/// Inverse upper tail of the standard normal distribution: returns `z` such
+/// that `P(Z > z) = q` for `0 < q < 1`.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.normal_isf(0.5), content="0")
+/// }
+/// ```
 pub fn normal_isf(q : Double) -> Double {
   if q == 0.5 {
     0.0
@@ -270,7 +354,14 @@ pub fn normal_isf(q : Double) -> Double {
 }
 
 ///|
-/// Lower tail of the F distribution, `P(F <= f)`, computed directly.
+/// Lower tail of the F distribution with `(df1, df2)` degrees of freedom,
+/// `P(F <= f)`, computed directly.
+///
+/// ```mbt check
+/// test {
+///   inspect(@dist.f_cdf(0.0, 2.0, 10.0), content="0")
+/// }
+/// ```
 pub fn f_cdf(f : Double, df1 : Double, df2 : Double) -> Double {
   if f <= 0.0 {
     0.0

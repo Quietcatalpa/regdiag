@@ -17,9 +17,19 @@ pub struct ResetTest {
 /// significance. Returns the F and Wald chi-square forms, as in statsmodels
 /// `linear_reset` with `test_type="fitted"` and `cov_type="nonrobust"`.
 ///
-/// `power` defaults to 3 and must be in 2..=10. Raises `Shape` when the test
-/// is undefined, `TooFewObservations` if the augmented regression has no
-/// residual degrees of freedom, and `Collinear` for dependent columns.
+/// `power` defaults to `3` and must be in `2..=10`. Raises `RegError::Shape`
+/// when `power` is out of range or the model has no nonconstant regressor,
+/// `RegError::TooFewObservations` if the augmented regression has no residual
+/// degrees of freedom, and `RegError::Collinear` for dependent columns.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1.0,1\n2.9,2\n2.1,3\n5.3,4\n3.9,5\n8.8,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let reset = m.ramsey_reset(power=3)
+///   assert_eq(reset.f_df, (2.0, 2.0))
+/// }
+/// ```
 pub fn Ols::ramsey_reset(
   self : Ols,
   power~ : Int32 = 3,

@@ -50,15 +50,29 @@ fn unavailable_finding(name : String, e : RegError) -> Finding {
 /// skipped for models without one. RESET and default Breusch-Godfrey are
 /// skipped if their auxiliary models cannot be estimated. White is reported
 /// as unavailable if its auxiliary model cannot be estimated.
-/// `gq_sort` runs an increasing Goldfeld-Quandt test on the given zero-based
-/// design column (including any intercept). `bg_lags` overrides the default
-/// of `min(10, n / 5)`. Requested tests that cannot be estimated are reported
-/// as unavailable for Goldfeld-Quandt and Breusch-Godfrey.
-/// `chow_break` requests a Chow test after that many fitted observations.
-/// `chow_sort` optionally orders them by a zero-based design column and
-/// requires `chow_break`. Errors from the requested Chow test are propagated.
-/// `alpha` sets the p-value thresholds and DW bounds. Raises `Shape` unless
-/// `0 < alpha < 1`.
+///
+/// `cov` controls robust advice text; `rows` maps fitted indices to original
+/// 0-based row numbers (such as `CompleteCases::kept`); `gq_sort` runs an
+/// increasing Goldfeld-Quandt test on the given zero-based design column
+/// (including any intercept); `bg_lags` overrides the default `min(10, n / 5)`
+/// lags. Requested Goldfeld-Quandt or Breusch-Godfrey tests that cannot be
+/// estimated are reported as unavailable. `chow_break` requests a Chow test
+/// after that many fitted observations, and `chow_sort` optionally orders them
+/// by a zero-based design column (requiring `chow_break`). Errors from the
+/// requested Chow test are propagated. `alpha` sets the p-value thresholds and
+/// DW bounds (default `0.05`). Raises `RegError::Shape` unless `0 < alpha < 1`,
+/// or `RegError` from a requested Chow test.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,x\n1,1\n2.1,2\n2.9,3\n4.2,4\n4.8,5\n6.3,6\n6.9,7\n8.1,8\n",
+///   )
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let findings = m.diagnose()
+///   assert_true(findings.any(f => f.name == "Jarque-Bera"))
+/// }
+/// ```
 pub fn Ols::diagnose(
   self : Ols,
   cov~ : CovType = NonRobust,

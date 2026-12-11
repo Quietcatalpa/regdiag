@@ -34,7 +34,17 @@ pub(all) enum CovType {
 }
 
 ///|
-/// Short label used in reports.
+/// Short label used in text and JSON reports.
+///
+/// ```mbt check
+/// test {
+///   inspect(@regdiag.CovType::HC3.label(), content="HC3")
+///   inspect(
+///     @regdiag.CovType::HAC(maxlags=2).label(),
+///     content="HAC (Newey-West, 2 lags)",
+///   )
+/// }
+/// ```
 pub fn CovType::label(self : CovType) -> String {
   match self {
     NonRobust => "nonrobust"
@@ -73,7 +83,24 @@ pub struct Ols {
 
 ///|
 /// Fits `y` on the columns of `x` (include a column of ones for an
-/// intercept). Raises `Collinear(name)` for perfectly collinear regressors.
+/// intercept), with coefficient labels `names`.
+///
+/// Raises `RegError::Shape` when `y` or `names` does not match `x`,
+/// `RegError::TooFewObservations` when `n <= k`, and
+/// `RegError::Collinear(name)` when a column is perfectly collinear.
+///
+/// ```mbt check
+/// test {
+///   let x = @linalg.Mat::from_rows([
+///     [1.0, 1.0],
+///     [1.0, 2.0],
+///     [1.0, 3.0],
+///     [1.0, 4.0],
+///   ])
+///   let m = @regdiag.Ols::fit([2.0, 4.0, 6.0, 8.0], x, ["const", "x"])
+///   assert_true((m.params[1] - 2.0).abs() < 1.0e-12)
+/// }
+/// ```
 pub fn Ols::fit(
   y : FixedArray[Double],
   x : @linalg.Mat,
@@ -172,9 +199,22 @@ fn Ols::subsample(
 }
 
 ///|
-/// Fits `y_name` on `x_names` from a table, adding an intercept column named
-/// `const` first unless `intercept=false`. Rows with a missing value in any
-/// of the variables are dropped; the returned `CompleteCases` says which.
+/// Fits `y_name` on `x_names` from `df`, adding an intercept column named
+/// `const` first unless `intercept=false`.
+///
+/// Rows with a missing value in any of the variables are dropped; the returned
+/// `CompleteCases` records which rows were kept or dropped.
+/// Raises `@data.DataError` (such as `UnknownColumn`), `@linalg.LinalgError`,
+/// or `RegError` (`TooFewObservations`, `Collinear`, `Shape`).
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n2,1\n4,2\n6,3\nNA,4\n")
+///   let (m, cc) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   inspect(m.nobs, content="3")
+///   inspect(cc.dropped.length(), content="1")
+/// }
+/// ```
 pub fn Ols::from_frame(
   df : @data.DataFrame,
   y_name : String,
@@ -347,7 +387,15 @@ fn Ols::sandwich(self : Ols, meat : @linalg.Mat) -> @linalg.Mat {
 }
 
 ///|
-/// Standard errors.
+/// Standard errors for each coefficient under covariance estimator `cov`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n2.1,1\n3.9,2\n6.2,3\n7.8,4\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   assert_true(m.bse(@regdiag.CovType::HC3)[1] > 0.0)
+/// }
+/// ```
 pub fn Ols::bse(self : Ols, cov : CovType) -> FixedArray[Double] {
   let c = self.cov_params(cov)
   FixedArray::makei(self.k, j => c.at(j, j).sqrt())
@@ -417,8 +465,19 @@ fn coefficient_intervals(
 
 ///|
 /// Confidence bounds `(lower, upper)` at level `1 - alpha`, using Student's t
-/// for classical covariance and the standard normal for HC0–HC3 and HAC.
-/// Raises `Shape` unless `0 < alpha < 1`.
+/// for classical covariance (`NonRobust`) and the standard normal for `HC0`–`HC3`
+/// and `HAC`.
+///
+/// `alpha` defaults to `0.05`. Raises `RegError::Shape` unless `0 < alpha < 1`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n2.1,1\n3.9,2\n6.2,3\n7.8,4\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let (lo, hi) = m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05)
+///   assert_true(lo[1] < m.params[1] && m.params[1] < hi[1])
+/// }
+/// ```
 pub fn Ols::conf_int(
   self : Ols,
   cov : CovType,

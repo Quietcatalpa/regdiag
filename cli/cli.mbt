@@ -2,7 +2,9 @@
 // returns the text to print, so it is tested without a file system.
 
 ///|
+/// Errors raised while parsing CLI arguments, reading data, or fitting a model.
 pub(all) suberror CliError {
+  /// Invalid command-line flags, missing data, or an unestimable model.
   Usage(String)
 }
 
@@ -23,7 +25,24 @@ fn model_error(e : Error) -> String {
 }
 
 ///|
-/// Runs the command; `argv` excludes the program name.
+/// Runs the `regdiag` command-line interface and returns the formatted report.
+///
+/// `argv` contains the command-line arguments excluding the program name.
+/// `read_file` loads the CSV text for the path passed to `--data`.
+/// Returns `@cli.usage` when `--help` or `-h` is given.
+/// Raises `CliError::Usage` when options are missing or invalid, the CSV cannot
+/// be read or parsed, or the requested model fails to estimate.
+///
+/// ```mbt check
+/// test {
+///   let csv = "y,x\n2,1\n4,2\n6,3\n8,4\n"
+///   let report = @cli.run(
+///     ["--data", "in.csv", "--y", "y", "--x", "x", "--json"],
+///     _ => csv,
+///   )
+///   assert_true(report.contains("\"dependent\": \"y\""))
+/// }
+/// ```
 pub fn run(
   argv : Array[String],
   read_file : (String) -> String raise,

@@ -71,6 +71,14 @@ fn columns_of(x : @linalg.Mat) -> Array[FixedArray[Double]] {
 /// the original `ESS / 2` of the regression of `e^2 / mean(e^2)`. The
 /// chi-square has `k - 1` degrees of freedom. The model must have an
 /// intercept.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1.0,1\n2.9,2\n2.1,3\n5.3,4\n3.9,5\n8.8,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   inspect(m.breusch_pagan().lm_df, content="1")
+/// }
+/// ```
 pub fn Ols::breusch_pagan(self : Ols, robust~ : Bool = true) -> LmTest {
   let n = self.nobs
   let mut mean_e2 = 0.0
@@ -107,6 +115,14 @@ pub fn Ols::breusch_pagan(self : Ols, robust~ : Bool = true) -> LmTest {
 /// Raises `TooFewObservations` when the full product design has no residual
 /// degrees of freedom, before dropping duplicate columns. Raises `Shape` if
 /// the product column count exceeds the Int32 range or the design is invalid.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1.0,1\n2.9,2\n2.1,3\n5.3,4\n3.9,5\n8.8,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   inspect(m.white().lm_df, content="2")
+/// }
+/// ```
 pub fn Ols::white(self : Ols) -> LmTest raise RegError {
   let n = self.nobs
   let k = self.k
@@ -169,10 +185,24 @@ pub struct GqTest {
 /// observations and on the observations from `split + drop` on, and compare
 /// residual variances.
 ///
-/// `sort_by` (a column of `x`) orders the observations first (stable sort;
-/// without it the data order is used). `split` defaults to `n / 2` and
-/// `drop` to 0. The p-value follows statsmodels: for `Increasing` it is
-/// `P(F(df1, df2) > fvalue)`.
+/// `sort_by` (a zero-based column of `x`) orders the observations first (stable
+/// sort; without it the data order is used). `split` defaults to `n / 2` and
+/// `drop` to `0`. `alternative` selects `Increasing` (default, `P(F(df1, df2) >
+/// fvalue)` as in statsmodels), `Decreasing`, or `TwoSided`.
+/// Raises `RegError::Shape` if `sort_by` is out of range,
+/// `RegError::TooFewObservations` if either subsample has `<= k` rows, and
+/// `RegError::Collinear` if either subsample is rank-deficient.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,x\n1,1\n2.1,2\n2.9,3\n4.2,4\n4.8,5\n6.3,6\n6.9,7\n8.1,8\n",
+///   )
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let gq = m.goldfeld_quandt(sort_by=1)
+///   inspect(gq.split, content="4")
+/// }
+/// ```
 pub fn Ols::goldfeld_quandt(
   self : Ols,
   sort_by? : Int32,

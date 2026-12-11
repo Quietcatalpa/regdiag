@@ -23,7 +23,18 @@ fn wald_f_statistic(
 
 ///|
 /// Wald F test that the coefficients at positions `idx` are all zero, with
-/// the given covariance; returns `(F, p-value)` with `F(q, df_resid)`.
+/// covariance estimator `cov`; returns `(F, p-value)` from
+/// `F(idx.length(), df_resid)`, or `(NaN, NaN)` if the restricted covariance
+/// submatrix is not positive definite.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1.0,1\n2.9,2\n2.1,3\n5.3,4\n3.9,5\n8.8,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let (f, p) = m.wald_f([1], @regdiag.CovType::HC3)
+///   assert_true(f > 0.0 && p >= 0.0 && p <= 1.0)
+/// }
+/// ```
 pub fn Ols::wald_f(
   self : Ols,
   idx : Array[Int32],

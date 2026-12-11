@@ -2,8 +2,9 @@
 /// Invalid weights supplied to a weighted least-squares fit.
 #derive(Debug, Eq)
 pub(all) suberror WeightError {
+  /// The number of weights does not match the number of rows in `x`.
   WeightLength(expected~ : Int32, actual~ : Int32)
-  /// Zero-based observation index in the original input.
+  /// Zero-based observation index of a nonpositive or nonfinite weight.
   InvalidWeight(row~ : Int32)
 }
 
@@ -42,8 +43,29 @@ fn spans_constant(x : @linalg.Mat) -> Bool {
 }
 
 ///|
-/// Fits by QR after multiplying each row of the design and response by its
-/// square-root weight. Include a column of ones to fit an explicit intercept.
+/// Fits WLS by QR after multiplying each row of `x` and `y` by the square root
+/// of `weights`. Include a column of ones in `x` to fit an explicit intercept.
+///
+/// `weight_name` labels the weight column in reports (defaults to `"weights"`).
+/// Raises `WeightError::WeightLength` if `weights.length() != x.rows`,
+/// `WeightError::InvalidWeight` if any weight is `<= 0`, `NaN`, or infinite,
+/// and `RegError` (`Shape`, `TooFewObservations`, `Collinear`) for invalid or
+/// rank-deficient designs.
+///
+/// ```mbt check
+/// test {
+///   let x = @linalg.Mat::from_rows([
+///     [1.0, 1.0],
+///     [1.0, 2.0],
+///     [1.0, 3.0],
+///     [1.0, 4.0],
+///   ])
+///   let m = @regdiag.Wls::fit([2.0, 4.0, 6.0, 8.0], x, [1.0, 2.0, 1.0, 2.0], [
+///     "const", "x",
+///   ])
+///   assert_true((m.params[1] - 2.0).abs() < 1.0e-12)
+/// }
+/// ```
 pub fn Wls::fit(
   y : FixedArray[Double],
   x : @linalg.Mat,
@@ -110,8 +132,20 @@ pub fn Wls::fit(
 }
 
 ///|
-/// Fits a weighted regression on complete cases of the response, predictors
-/// and weight column. An invalid weight reports its original data row.
+/// Fits weighted least squares on complete cases of `y_name`, `x_names`, and
+/// `weight_name` from `df`, adding an intercept column `const` unless
+/// `intercept=false`.
+///
+/// An invalid weight reports its zero-based row index in the original table.
+/// Raises `@data.DataError`, `@linalg.LinalgError`, `WeightError`, or `RegError`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x,w\n2,1,1\n4,2,2\n6,3,1\n8,4,2\n")
+///   let (m, _) = @regdiag.Wls::from_frame(df, "y", ["x"], "w")
+///   assert_true((m.rsquared() - 1.0).abs() < 1.0e-12)
+/// }
+/// ```
 pub fn Wls::from_frame(
   df : @data.DataFrame,
   y_name : String,
@@ -150,23 +184,30 @@ pub fn Wls::cov_params(self : Wls, cov : CovType) -> @linalg.Mat {
 }
 
 ///|
+/// Standard errors for each coefficient under covariance estimator `cov` on the
+/// weighted fit.
 pub fn Wls::bse(self : Wls, cov : CovType) -> FixedArray[Double] {
   self.weighted.bse(cov)
 }
 
 ///|
+/// t (or z) statistics `params[j] / bse[j]` for covariance estimator `cov`.
 pub fn Wls::tvalues(self : Wls, cov : CovType) -> FixedArray[Double] {
   self.weighted.tvalues(cov)
 }
 
 ///|
+/// Two-sided p-values for each coefficient under `cov` (Student's t for
+/// `NonRobust`, standard normal for `HC0`–`HC3` and `HAC`).
 pub fn Wls::pvalues(self : Wls, cov : CovType) -> FixedArray[Double] {
   self.weighted.pvalues(cov)
 }
 
 ///|
-/// Confidence bounds using the weighted fit's standard errors and the same
-/// inference distribution as `pvalues`. Raises `Shape` unless `0 < alpha < 1`.
+/// Confidence bounds `(lower, upper)` at level `1 - alpha` using the weighted
+/// fit's standard errors and the same inference distribution as `pvalues`.
+///
+/// `alpha` defaults to `0.05`. Raises `RegError::Shape` unless `0 < alpha < 1`.
 pub fn Wls::conf_int(
   self : Wls,
   cov : CovType,
@@ -176,11 +217,13 @@ pub fn Wls::conf_int(
 }
 
 ///|
+/// Model degrees of freedom `k - k_constant`.
 pub fn Wls::df_model(self : Wls) -> Double {
   self.weighted.df_model()
 }
 
 ///|
+/// Residual degrees of freedom `n - k`.
 pub fn Wls::df_resid(self : Wls) -> Double {
   self.weighted.df_resid()
 }
@@ -193,6 +236,7 @@ pub fn Wls::rsquared(self : Wls) -> Double {
 }
 
 ///|
+/// Adjusted weighted R-squared.
 pub fn Wls::rsquared_adj(self : Wls) -> Double {
   self.weighted.rsquared_adj()
 }
@@ -220,6 +264,8 @@ pub fn Wls::fvalue(self : Wls, cov : CovType) -> Double {
 }
 
 ///|
+/// p-value of the overall `fvalue(cov)` from `F(df_model, df_resid)`, or `NaN`
+/// when `fvalue(cov)` is undefined.
 pub fn Wls::f_pvalue(self : Wls, cov : CovType) -> Double {
   @dist.f_sf(self.fvalue(cov), self.df_model(), self.df_resid())
 }

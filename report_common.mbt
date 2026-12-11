@@ -1,5 +1,13 @@
 ///|
-/// `x` with exactly `digits` decimals (NaN and infinities as text).
+/// Formats `x` with exactly `digits` decimal places (rendering `NaN`, `Inf`,
+/// and `-Inf` as text, and switching to `x.to_string()` for `|x| >= 1e15`).
+///
+/// ```mbt check
+/// test {
+///   inspect(@regdiag.fmt_fixed(3.14159, 2), content="3.14")
+///   inspect(@regdiag.fmt_fixed(-0.5, 2), content="-0.50")
+/// }
+/// ```
 pub fn fmt_fixed(x : Double, digits : Int32) -> String {
   if x.is_nan() {
     return "NaN"

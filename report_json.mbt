@@ -41,7 +41,20 @@ fn chow_to_json(result : ChowTest, sort_name : String?) -> Json {
 }
 
 ///|
-/// The same content as `summary` as a JSON value.
+/// Returns the same OLS summary and diagnostics as a `Json` object.
+///
+/// Accepts `cov` (default `NonRobust`), `y_name` (default `"y"`), `gq_sort`,
+/// `bg_lags`, `chow_break`, `chow_sort`, and `alpha` (default `0.05`).
+/// Raises `RegError::Shape` unless `0 < alpha < 1`, or `RegError` from a
+/// requested Chow test.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x\n1,1\n2.1,2\n2.9,3\n4.2,4\n4.8,5\n6.3,6\n")
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   assert_true(m.to_json().stringify().contains("\"dependent\""))
+/// }
+/// ```
 pub fn Ols::to_json(
   self : Ols,
   cov~ : CovType = NonRobust,
@@ -101,7 +114,19 @@ pub fn Ols::to_json(
 }
 
 ///|
-/// Weighted coefficient and fit summary as JSON.
+/// Weighted coefficient and fit summary as a `Json` object.
+///
+/// Accepts `cov` (default `NonRobust`), `y_name` (default `"y"`), and `alpha`
+/// (default `0.05`). Undefined fit statistics are encoded as JSON `null`.
+/// Raises `RegError::Shape` unless `0 < alpha < 1`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv("y,x,w\n2,1,1\n4,2,2\n6,3,1\n8,4,2\n")
+///   let (m, _) = @regdiag.Wls::from_frame(df, "y", ["x"], "w")
+///   assert_true(m.to_json().stringify().contains("\"WLS\""))
+/// }
+/// ```
 pub fn Wls::to_json(
   self : Wls,
   cov~ : CovType = NonRobust,
@@ -144,7 +169,23 @@ fn first_stage_to_json(fs : FirstStage) -> Json {
 }
 
 ///|
-/// Two-stage least-squares coefficient and first-stage report as JSON.
+/// Two-stage least-squares coefficient and first-stage report as a `Json`
+/// object.
+///
+/// Accepts `y_name` (default `"y"`) and `alpha` (default `0.05`).
+/// Raises `RegError::Shape` unless `0 < alpha < 1`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,w,x,z\n3.1,1,1.1,1.0\n4.9,0,2.0,2.1\n7.2,1,2.9,3.0\n8.8,0,4.1,4.0\n11.1,1,5.0,5.1\n",
+///   )
+///   let (m, _) = @regdiag.Iv2sls::from_frame(df, "y", exog=["w"], endog=["x"], instruments=[
+///     "z",
+///   ])
+///   assert_true(m.to_json().stringify().contains("\"2SLS\""))
+/// }
+/// ```
 pub fn Iv2sls::to_json(
   self : Iv2sls,
   y_name~ : String = "y",

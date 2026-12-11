@@ -104,7 +104,15 @@ fn integrate_adaptive(
 }
 
 ///|
-/// `P(sum_i lam_i chi2_1 < 0)` for independent chi-square(1) variables.
+/// Computes `P(sum_i lam[i] chi2_1 < 0)` for independent chi-square(1) random
+/// variables with weights `lam` via Imhof's inversion formula.
+///
+/// ```mbt check
+/// test {
+///   let p = @regdiag.quadratic_form_negative_prob([1.0, -1.0])
+///   assert_true((p - 0.5).abs() < 1.0e-10)
+/// }
+/// ```
 pub fn quadratic_form_negative_prob(lam : FixedArray[Double]) -> Double {
   let g = (t : Double) => {
     if t >= 1.0 {
@@ -172,8 +180,19 @@ fn dw_critical(w : FixedArray[Double], alpha : Double) -> Double {
 
 ///|
 /// Lower and upper critical values `(d_L, d_U)` of the Durbin-Watson test
-/// at level `alpha` (one-sided, positive autocorrelation) for `n`
-/// observations and `k_prime` regressors besides the intercept.
+/// at level `alpha` (default `0.05`, one-sided against positive
+/// autocorrelation) for `n` observations and `k_prime` regressors besides the
+/// intercept.
+///
+/// Raises `RegError::Shape` unless `0 < alpha < 1`, `k_prime >= 1`, and
+/// `n - (k_prime + 1) >= 3`.
+///
+/// ```mbt check
+/// test {
+///   let (dl, du) = @regdiag.dw_critical_bounds(20, 1)
+///   assert_true((dl - 1.201).abs() < 0.002 && (du - 1.411).abs() < 0.002)
+/// }
+/// ```
 pub fn dw_critical_bounds(
   n : Int32,
   k_prime : Int32,
@@ -206,8 +225,22 @@ pub struct DwTest {
 }
 
 ///|
-/// Durbin-Watson test against positive first-order autocorrelation. The
-/// model must have an intercept (the bounds assume one).
+/// Durbin-Watson test against positive first-order autocorrelation at
+/// significance level `alpha` (default `0.05`).
+///
+/// Raises `RegError::Shape` unless `0 < alpha < 1`, the model has an
+/// intercept, `k - 1 >= 1`, and `n - k >= 3`.
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,x\n1,1\n3,2\n2,3\n5,4\n4,5\n7,6\n6,7\n9,8\n8,9\n11,10\n",
+///   )
+///   let (m, _) = @regdiag.Ols::from_frame(df, "y", ["x"])
+///   let dw = m.durbin_watson_test()
+///   assert_true(dw.lower < dw.upper)
+/// }
+/// ```
 pub fn Ols::durbin_watson_test(
   self : Ols,
   alpha~ : Double = default_alpha,

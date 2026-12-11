@@ -42,10 +42,34 @@ pub struct Iv2sls {
 ///|
 /// 2SLS of `y` on the columns of `x`, instrumenting with the columns of `z`.
 /// Exogenous regressors (and the intercept) must appear in both `x` and `z`.
-/// `endog` lists the indices of the endogenous columns of `x`, `excluded`
-/// the indices of the excluded instruments in `z`; they are used for the
-/// first-stage diagnostics. Raises `Shape` for a name count mismatch or
-/// an index outside its design matrix.
+/// `endog` lists the indices of the endogenous columns of `x`, and `excluded`
+/// lists the indices of the excluded instruments in `z` for first-stage
+/// diagnostics.
+///
+/// Raises `RegError::Shape` for dimension/name mismatches, under-identification
+/// (`z.cols < x.cols`), or out-of-range indices in `endog`/`excluded`;
+/// `RegError::TooFewObservations` when `n <= z.cols`; and
+/// `RegError::Collinear` for rank-deficient `z` or projected `X_hat`.
+///
+/// ```mbt check
+/// test {
+///   let x = @linalg.Mat::from_rows([
+///     [1.0, 1.0],
+///     [1.0, 2.0],
+///     [1.0, 3.0],
+///     [1.0, 4.0],
+///   ])
+///   let m = @regdiag.Iv2sls::fit(
+///     [2.0, 4.0, 6.0, 8.0],
+///     x,
+///     x,
+///     ["const", "x"],
+///     endog=[1],
+///     excluded=[1],
+///   )
+///   assert_true((m.params[1] - 2.0).abs() < 1.0e-12)
+/// }
+/// ```
 pub fn Iv2sls::fit(
   y : FixedArray[Double],
   x : @linalg.Mat,
@@ -173,9 +197,25 @@ fn iv_first_stage(
 }
 
 ///|
-/// 2SLS from a table: `exog` are exogenous regressors (an intercept is added
-/// unless `intercept=false`), `endog` the endogenous ones, `instruments` the
-/// excluded instruments. Rows missing any of the variables are dropped.
+/// Fits 2SLS from `df`: `exog` are exogenous regressors (an intercept `const`
+/// is added unless `intercept=false`), `endog` are endogenous regressors, and
+/// `instruments` are the excluded instruments. Rows missing any variable are
+/// dropped via listwise deletion.
+///
+/// Raises `@data.DataError`, `@linalg.LinalgError`, or `RegError` (`Shape`,
+/// `TooFewObservations`, `Collinear`).
+///
+/// ```mbt check
+/// test {
+///   let df = @data.parse_csv(
+///     "y,w,x,z\n3.1,1,1.1,1.0\n4.9,0,2.0,2.1\n7.2,1,2.9,3.0\n8.8,0,4.1,4.0\n11.1,1,5.0,5.1\n",
+///   )
+///   let (m, _) = @regdiag.Iv2sls::from_frame(df, "y", exog=["w"], endog=["x"], instruments=[
+///     "z",
+///   ])
+///   inspect(m.first_stage.length(), content="1")
+/// }
+/// ```
 pub fn Iv2sls::from_frame(
   df : @data.DataFrame,
   y_name : String,
@@ -234,11 +274,13 @@ pub fn Iv2sls::from_frame(
 }
 
 ///|
+/// Residual degrees of freedom `n - k`.
 pub fn Iv2sls::df_resid(self : Iv2sls) -> Double {
   (self.nobs - self.k).to_double()
 }
 
 ///|
+/// Model degrees of freedom `k - k_constant`.
 pub fn Iv2sls::df_model(self : Iv2sls) -> Double {
   (self.k - (if self.has_intercept { 1 } else { 0 })).to_double()
 }
@@ -250,12 +292,15 @@ pub fn Iv2sls::scale(self : Iv2sls) -> Double {
 }
 
 ///|
+/// Classical 2SLS standard errors from `scale() * diag((X_hat' X_hat)^-1)`.
 pub fn Iv2sls::bse(self : Iv2sls) -> FixedArray[Double] {
   let s2 = self.scale()
   FixedArray::makei(self.k, j => (s2 * self.normalized_cov.at(j, j)).sqrt())
 }
 
 ///|
+/// Student's t statistics `params[j] / bse[j]` using the structural standard
+/// errors.
 pub fn Iv2sls::tvalues(self : Iv2sls) -> FixedArray[Double] {
   let se = self.bse()
   FixedArray::makei(self.k, j => self.params[j] / se[j])
