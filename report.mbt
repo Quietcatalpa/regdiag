@@ -111,7 +111,8 @@ fn unavailable(e : RegError) -> String {
 /// design column (including any intercept). `bg_lags` overrides the default
 /// of `min(10, n / 5)`. Requested tests that cannot be estimated are reported
 /// as unavailable.
-/// `alpha` (between 0 and 1) sets the p-value thresholds and DW bounds.
+/// `alpha` sets the p-value thresholds and DW bounds. Raises `Shape` unless
+/// `0 < alpha < 1`.
 pub fn Ols::diagnose(
   self : Ols,
   cov~ : CovType = NonRobust,
@@ -119,7 +120,7 @@ pub fn Ols::diagnose(
   gq_sort? : Int32,
   bg_lags? : Int32,
   alpha~ : Double = default_alpha,
-) -> Array[Finding] {
+) -> Array[Finding] raise RegError {
   self.report_findings(cov, alpha, rows?, gq_sort?, bg_lags?).0
 }
 
@@ -131,7 +132,8 @@ fn Ols::report_findings(
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
-) -> (Array[Finding], GqTest?) {
+) -> (Array[Finding], GqTest?) raise RegError {
+  validate_alpha(alpha)
   let level = percentage(alpha)
   let robust_note = if cov.uses_t() {
     "use robust standard errors (--robust hc3)"
@@ -191,18 +193,14 @@ fn Ols::report_findings(
     }
   }
   if self.has_intercept && self.k > 1 && n - self.k >= 3 {
-    try self.durbin_watson_test(alpha~) catch {
-      _ => ()
-    } noraise {
-      dw =>
-        out.push({
-          name: "Durbin-Watson",
-          statistic: "d = \{fmt_fixed(dw.statistic, 4)}, \{level} bounds \{fmt_fixed(dw.lower, 3)} / \{fmt_fixed(dw.upper, 3)}",
-          pvalue: @double.not_a_number,
-          flagged: dw.decision == "positive autocorrelation",
-          advice: "positive first-order autocorrelation (\{dw.decision}); standard errors are too small",
-        })
-    }
+    let dw = self.durbin_watson_test(alpha~)
+    out.push({
+      name: "Durbin-Watson",
+      statistic: "d = \{fmt_fixed(dw.statistic, 4)}, \{level} bounds \{fmt_fixed(dw.lower, 3)} / \{fmt_fixed(dw.upper, 3)}",
+      pvalue: @double.not_a_number,
+      flagged: dw.decision == "positive autocorrelation",
+      advice: "positive first-order autocorrelation (\{dw.decision}); standard errors are too small",
+    })
   }
   if bg_lags is Some(_) || n / 5 >= 1 {
     try self.breusch_godfrey(nlags?=bg_lags) catch {
@@ -329,8 +327,8 @@ fn coefficient_rows(
   df_resid : Double,
   use_t : Bool,
   alpha : Double,
-) -> Array[Coefficient] {
-  let (lo, hi) = coefficient_intervals(params, se, df_resid, alpha)
+) -> Array[Coefficient] raise RegError {
+  let (lo, hi) = coefficient_intervals(params, se, df_resid, use_t, alpha)
   Array::makei(params.length(), j => {
     let stat = params[j] / se[j]
     {
@@ -350,7 +348,7 @@ fn Ols::coefficient_rows(
   self : Ols,
   cov : CovType,
   alpha : Double,
-) -> Array[Coefficient] {
+) -> Array[Coefficient] raise RegError {
   coefficient_rows(
     self.names,
     self.params,
@@ -413,7 +411,7 @@ pub fn Ols::summary(
   gq_sort? : Int32,
   bg_lags? : Int32,
   alpha~ : Double = default_alpha,
-) -> String {
+) -> String raise RegError {
   let b = StringBuilder()
   b.write_string("Dependent Variable: \{y_name}\n")
   b.write_string("Method: Least Squares\n")
@@ -542,7 +540,7 @@ pub fn Ols::to_json(
   gq_sort? : Int32,
   bg_lags? : Int32,
   alpha~ : Double = default_alpha,
-) -> Json {
+) -> Json raise RegError {
   let (findings, gq_result) = self.report_findings(
     cov,
     alpha,
@@ -604,7 +602,7 @@ pub fn Wls::summary(
   y_name~ : String = "y",
   missing_note~ : String = "",
   alpha~ : Double = default_alpha,
-) -> String {
+) -> String raise RegError {
   let b = StringBuilder()
   b.write_string("Dependent Variable: \{y_name}\n")
   b.write_string("Method: Weighted Least Squares (WLS)\n")
@@ -621,14 +619,15 @@ pub fn Wls::summary(
     alpha,
   )
   b.write_string("\n")
-  for
-    (label, value, digits) in [
-      ("R-squared", self.rsquared(), 6),
-      ("Adjusted R-squared", self.rsquared_adj(), 6),
-      ("F-statistic", self.fvalue(cov), 4),
-      ("Prob(F-statistic)", self.f_pvalue(cov), 6),
-    ] {
+  let row = (label : String, value : Double, digits : Int32) => {
     b.write_string(rpad(label, 22) + lpad(fmt_fixed(value, digits), 14) + "\n")
+  }
+  row("R-squared", self.rsquared(), 6)
+  row("Adjusted R-squared", self.rsquared_adj(), 6)
+  let fv = self.fvalue(cov)
+  if !fv.is_nan() {
+    row("F-statistic", fv, 4)
+    row("Prob(F-statistic)", self.f_pvalue(cov), 6)
   }
   b.to_string()
 }
@@ -640,7 +639,7 @@ pub fn Wls::to_json(
   cov~ : CovType = NonRobust,
   y_name~ : String = "y",
   alpha~ : Double = default_alpha,
-) -> Json {
+) -> Json raise RegError {
   let statistic = (value : Double) => {
     if value.is_nan() || value.is_inf() {
       Json::null()
@@ -669,7 +668,7 @@ pub fn Wls::to_json(
 fn Iv2sls::coefficient_rows(
   self : Iv2sls,
   alpha : Double,
-) -> Array[Coefficient] {
+) -> Array[Coefficient] raise RegError {
   coefficient_rows(
     self.names,
     self.params,
@@ -692,7 +691,7 @@ pub fn Iv2sls::summary(
   y_name~ : String = "y",
   missing_note~ : String = "",
   alpha~ : Double = default_alpha,
-) -> String {
+) -> String raise RegError {
   let b = StringBuilder()
   b.write_string(
     "Dependent Variable: \{y_name}\nMethod: Two-Stage Least Squares\n",
@@ -725,7 +724,7 @@ pub fn Iv2sls::to_json(
   self : Iv2sls,
   y_name~ : String = "y",
   alpha~ : Double = default_alpha,
-) -> Json {
+) -> Json raise RegError {
   let first_stage : Array[Json] = self.first_stage.map(fs => {
     "variable": Json::string(fs.variable),
     "rsquared": Json::number(fs.rsquared),

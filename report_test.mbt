@@ -235,6 +235,79 @@ test "report alpha controls p-value findings and preserves rule-of-thumb cutoffs
 }
 
 ///|
+let invalid_alphas : Array[Double] = [
+  -@double.infinity,
+  -0.05,
+  0.0,
+  1.0,
+  1.05,
+  @double.infinity,
+  @double.not_a_number,
+]
+
+///|
+fn expect_invalid_alpha(f : () -> Unit raise @regdiag.RegError) -> Unit raise {
+  let error = try {
+    f()
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(error, Some(@regdiag.Shape("alpha must be in (0, 1)")))
+}
+
+///|
+test "OLS rejects invalid alpha whether or not DW bounds apply" {
+  for intercept in [true, false] {
+    let (m, _) = @regdiag.Ols::from_frame(
+      data_single30(),
+      "y",
+      ["x"],
+      intercept~,
+    )
+    assert_eq(m.diagnose().any(f => f.name == "Durbin-Watson"), intercept)
+    for alpha in invalid_alphas {
+      expect_invalid_alpha(() => ignore(m.conf_int(HC3, alpha~)))
+      expect_invalid_alpha(() => ignore(m.diagnose(alpha~)))
+      expect_invalid_alpha(() => ignore(m.summary(alpha~)))
+      expect_invalid_alpha(() => ignore(m.to_json(alpha~)))
+      expect_invalid_alpha(() => ignore(m.durbin_watson_test(alpha~)))
+    }
+  }
+}
+
+///|
+test "WLS rejects invalid alpha in inference and reports" {
+  let (m, _) = @regdiag.Wls::from_frame(
+    data_wls_small20(),
+    "y",
+    ["x1", "x2"],
+    "w",
+  )
+  for alpha in invalid_alphas {
+    expect_invalid_alpha(() => ignore(m.conf_int(HC3, alpha~)))
+    expect_invalid_alpha(() => ignore(m.summary(cov=HC3, alpha~)))
+    expect_invalid_alpha(() => ignore(m.to_json(cov=HC3, alpha~)))
+  }
+}
+
+///|
+test "2SLS rejects invalid alpha in inference and reports" {
+  let (m, _) = @regdiag.Iv2sls::from_frame(
+    iv_frame(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  for alpha in invalid_alphas {
+    expect_invalid_alpha(() => ignore(m.conf_int(alpha~)))
+    expect_invalid_alpha(() => ignore(m.summary(alpha~)))
+    expect_invalid_alpha(() => ignore(m.to_json(alpha~)))
+  }
+}
+
+///|
 test "report uses the requested level when no diagnostic is flagged" {
   let df = @data.parse_csv("y\n1\n2\n3\n4")
   let (m, _) = @regdiag.Ols::from_frame(df, "y", [])

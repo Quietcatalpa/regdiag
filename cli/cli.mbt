@@ -16,6 +16,7 @@ pub let usage : String =
   #|
   #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
   #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
+  #|--robust selects HC standard errors for OLS or WLS.
   #|--weights VAR uses a column of finite, strictly positive WLS weights.
   #|--gq-sort VAR uses a variable from --x.
   #|--bg-lags N takes a positive integer.
@@ -120,8 +121,13 @@ pub fn run(
       raise Usage("--gq-sort and --bg-lags are only supported for OLS")
     }
   }
-  if endog is Some(_) && (sort_var is Some(_) || lag_arg is Some(_)) {
-    raise Usage("--gq-sort and --bg-lags are only supported for OLS")
+  if endog is Some(_) {
+    if sort_var is Some(_) || lag_arg is Some(_) {
+      raise Usage("--gq-sort and --bg-lags are only supported for OLS")
+    }
+    if opts.contains("robust") {
+      raise Usage("--robust is not supported for 2SLS")
+    }
   }
   let gq_sort = match sort_var {
     Some(name) => {
@@ -171,10 +177,14 @@ pub fn run(
     ) catch {
       e => raise Usage(model_error(e))
     }
-    return if flags.contains("--json") {
-      m.to_json(y_name=y, alpha?).stringify(indent=2)
-    } else {
-      m.summary(y_name=y, missing_note=cc.summary(), alpha?)
+    return try {
+      if flags.contains("--json") {
+        m.to_json(y_name=y, alpha?).stringify(indent=2)
+      } else {
+        m.summary(y_name=y, missing_note=cc.summary(), alpha?)
+      }
+    } catch {
+      e => raise Usage(model_error(e))
     }
   }
   let cov = match opts.get("robust").map(s => s.to_lower()) {
@@ -194,10 +204,14 @@ pub fn run(
         )
       e => raise Usage(model_error(e))
     }
-    return if flags.contains("--json") {
-      m.to_json(cov~, y_name=y, alpha?).stringify(indent=2)
-    } else {
-      m.summary(cov~, y_name=y, missing_note=cc.summary(), alpha?)
+    return try {
+      if flags.contains("--json") {
+        m.to_json(cov~, y_name=y, alpha?).stringify(indent=2)
+      } else {
+        m.summary(cov~, y_name=y, missing_note=cc.summary(), alpha?)
+      }
+    } catch {
+      e => raise Usage(model_error(e))
     }
   }
   let (m, cc) = @regdiag.Ols::from_frame(df, y, xs, intercept~) catch {
@@ -211,17 +225,21 @@ pub fn run(
       )
     }
   }
-  if flags.contains("--json") {
-    m.to_json(cov~, y_name=y, gq_sort?, bg_lags?, alpha?).stringify(indent=2)
-  } else {
-    m.summary(
-      cov~,
-      y_name=y,
-      missing_note=cc.summary(),
-      rows=cc.kept,
-      gq_sort?,
-      bg_lags?,
-      alpha?,
-    )
+  try {
+    if flags.contains("--json") {
+      m.to_json(cov~, y_name=y, gq_sort?, bg_lags?, alpha?).stringify(indent=2)
+    } else {
+      m.summary(
+        cov~,
+        y_name=y,
+        missing_note=cc.summary(),
+        rows=cc.kept,
+        gq_sort?,
+        bg_lags?,
+        alpha?,
+      )
+    }
+  } catch {
+    e => raise Usage(model_error(e))
   }
 }

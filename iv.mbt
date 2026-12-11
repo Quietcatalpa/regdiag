@@ -238,11 +238,12 @@ pub fn Iv2sls::pvalues(self : Iv2sls) -> FixedArray[Double] {
 
 ///|
 /// Student's t confidence bounds using the structural standard errors.
+/// Raises `Shape` unless `0 < alpha < 1`.
 pub fn Iv2sls::conf_int(
   self : Iv2sls,
   alpha~ : Double = default_alpha,
-) -> (FixedArray[Double], FixedArray[Double]) {
-  coefficient_intervals(self.params, self.bse(), self.df_resid(), alpha)
+) -> (FixedArray[Double], FixedArray[Double]) raise RegError {
+  coefficient_intervals(self.params, self.bse(), self.df_resid(), true, alpha)
 }
 
 ///|

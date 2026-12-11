@@ -224,24 +224,25 @@ def sm_fit(ds, cov="nonrobust", weight=None):
     return res, df
 
 
+def reference_intervals(result, alpha):
+    ci = np.asarray(result.conf_int(alpha))
+    q = st.t.isf(alpha / 2, result.df_resid) if result.use_t else st.norm.isf(alpha / 2)
+    margin = q * np.asarray(result.bse)
+    np.testing.assert_allclose(
+        ci, np.column_stack([result.params - margin, result.params + margin]),
+        rtol=1e-9, atol=0,
+    )
+    return ci
+
+
 def gen_conf_int_case(body, name, model_code, result, cov=None):
     """Emit a test and reference values for one fit/covariance at three levels."""
-    # The report's intervals use t critical values even when the HC p-values
-    # use the normal distribution. Fit with use_t=True for the interval oracle.
-    if cov is not None and not result.use_t:
-        result = result.model.fit(cov_type=cov[0], use_t=True)
-    assert result.use_t
-    ci_args = "" if cov is None else f"@regdiag.CovType::{cov[1]}, "
-    report_args = "" if cov is None else f"cov=@regdiag.CovType::{cov[1]}, "
+    ci_args = "" if cov is None else f"@regdiag.CovType::{cov}, "
+    report_args = "" if cov is None else f"cov=@regdiag.CovType::{cov}, "
     cases = {}
     checks = []
     for alpha in (0.01, 0.05, 0.10):
-        ci = np.asarray(result.conf_int(alpha))
-        margin = st.t.isf(alpha / 2, result.df_resid) * np.asarray(result.bse)
-        np.testing.assert_allclose(
-            ci, np.column_stack([result.params - margin, result.params + margin]),
-            rtol=1e-9, atol=0,
-        )
+        ci = reference_intervals(result, alpha)
         cases[str(alpha)] = dict(ci_low=ci[:, 0].tolist(), ci_high=ci[:, 1].tolist())
         a = f"alpha={mbt_float(alpha)}"
         checks.append(f"""  check_conf_int(
@@ -293,7 +294,7 @@ test "golden ols {name} summary" {{
             r, _ = sm_fit(ds, sm_cov)
             fit_args = f'data_{name}(), "{ds["y"]}", {mbt_strings(ds["x"])}, {str(ds["intercept"]).lower()}'
             intervals = gen_conf_int_case(body, f"OLS {name} {sm_cov}",
-                                          f"let m = fit_frame({fit_args})", r, (sm_cov, mbt_cov))
+                                          f"let m = fit_frame({fit_args})", r, mbt_cov)
             ci = intervals["0.05"]
             payload["covs"][sm_cov] = dict(params=list(r.params), bse=list(r.bse),
                                            tvalues=list(r.tvalues), pvalues=list(r.pvalues),
@@ -462,7 +463,7 @@ def gen_quickstart():
     cov = flags["--robust"].upper()
     ds = dict(cols=pd.read_csv(csv_path), y=flags["--y"], x=predictors, intercept=True)
     result, _ = sm_fit(ds, cov=cov)
-    intervals = result.model.fit(cov_type=cov, use_t=True).conf_int().to_numpy()
+    intervals = reference_intervals(result, 0.05)
     pvalues = 2 * st.norm.sf(np.abs(result.tvalues))
     np.testing.assert_allclose(result.pvalues, pvalues, rtol=1e-9, atol=0)
     design = result.model.exog
@@ -571,7 +572,7 @@ def gen_wls():
             fit_args = f'data_{name}(), "{ds["y"]}", {mbt_strings(ds["x"])}, "{weight}", intercept={str(ds["intercept"]).lower()}'
             intervals = gen_conf_int_case(body, f"WLS {name.removeprefix('wls_')} {sm_cov}",
                                           f"let (m, _) = @regdiag.Wls::from_frame({fit_args})",
-                                          r, (sm_cov, mbt_cov))
+                                          r, mbt_cov)
             ci = intervals["0.05"]
             coefs = np.column_stack([r.params, r.bse, r.tvalues, r.pvalues, ci["ci_low"], ci["ci_high"]])
             covariance = np.asarray(r.cov_params())

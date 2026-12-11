@@ -179,12 +179,10 @@ pub fn dw_critical_bounds(
   k_prime : Int32,
   alpha~ : Double = default_alpha,
 ) -> (Double, Double) raise RegError {
+  validate_alpha(alpha)
   let k = k_prime + 1
   if k_prime < 1 || n - k < 3 {
     raise Shape("need k' >= 1 and at least 3 residual degrees of freedom")
-  }
-  if !(alpha > 0.0 && alpha < 1.0) {
-    raise Shape("alpha must be in (0, 1)")
   }
   let nu = FixedArray::makei(n - 1, j => {
     2.0 * (1.0 - @math.cos(pi_dw * (j + 1).to_double() / n.to_double()))
@@ -214,6 +212,7 @@ pub fn Ols::durbin_watson_test(
   self : Ols,
   alpha~ : Double = default_alpha,
 ) -> DwTest raise RegError {
+  validate_alpha(alpha)
   if !self.has_intercept {
     raise Shape("the Durbin-Watson bounds require a model with an intercept")
   }

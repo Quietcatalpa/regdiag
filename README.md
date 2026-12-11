@@ -110,10 +110,12 @@ For OLS, the JSON report also includes `gq` and `bg_lags` when their
 respective options are supplied. `gq` contains the sort variable, F statistic, degrees of freedom,
 and p-value, or is `null` if the test cannot be estimated.
 
-Re-running with `--robust hc3` switches the table to HC3 standard errors and z statistics and the
-heteroskedasticity conclusions to "robust HC3 standard errors are already in use".
+Re-running with `--robust hc3` switches the table to HC3 standard errors and uses the standard
+normal distribution for z tests and confidence intervals. The heteroskedasticity conclusions
+say "robust HC3 standard errors are already in use".
 `--endog x --instruments z1,z2` fits 2SLS with classical standard errors and reports the first-stage
-F, with a warning below 10. Its JSON report includes `first_stage`.
+F, with a warning below 10. Its JSON report includes `first_stage`. Passing `--robust` with 2SLS
+raises a usage error.
 
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
 the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
@@ -172,8 +174,8 @@ moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,e
 ```text
 Coefficient covariance: HC3 (heteroskedasticity-robust)
 Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
-educ                  0.614569      0.065634      9.363518    0.0000      0.485627      0.743510
-exper                 0.178991      0.054210      3.301816    0.0010      0.072493      0.285489
+educ                  0.614569      0.065634      9.363518    0.0000      0.485928      0.743210
+exper                 0.178991      0.054210      3.301816    0.0010      0.072742      0.285241
 ```
 
 The coefficient estimates are identical and the report now uses z statistics. Compared with step 1,
@@ -269,10 +271,10 @@ Coefficient covariance: HC3 (heteroskedasticity-robust)
 Confidence level: 90%
 
 Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
-const                -3.067803      1.089321     -2.816252    0.0049     -4.862781     -1.272825
-educ                  0.640239      0.075693      8.458351    0.0000      0.515512      0.764966
-exper                 0.198253      0.065268      3.037538    0.0024      0.090705      0.305800
-expersq              -0.003979      0.001568     -2.536647    0.0112     -0.006563     -0.001394
+const                -3.067803      1.089321     -2.816252    0.0049     -4.859577     -1.276029
+educ                  0.640239      0.075693      8.458351    0.0000      0.515735      0.764743
+exper                 0.198253      0.065268      3.037538    0.0024      0.090897      0.305608
+expersq              -0.003979      0.001568     -2.536647    0.0112     -0.006559     -0.001399
 
 R-squared                   0.164541
 Adjusted R-squared          0.159711
@@ -282,9 +284,11 @@ Prob(F-statistic)           0.000000
 
 Append `--json` to get `"method": "WLS"`, `"weight_variable": "educ"`, the coefficient table with
 confidence intervals, and the fit statistics at full precision. The example's JSON F p-value is
-`1.84547203535377e-15`. Omit `--robust` for classical standard errors and t tests. With HC0–HC3,
-the coefficient tests use normal p-values and the overall F is a Wald F. R² uses weighted sums
-of squares, centered at the weighted mean when the design spans a constant and uncentered otherwise.
+`1.84547203535377e-15`. Omit `--robust` for classical standard errors and Student's t inference.
+With HC0–HC3, coefficient tests and intervals use the normal distribution and the overall F is a
+Wald F. When the overall F is undefined, the text report omits both F lines and JSON represents
+both fields as `null`. R² uses weighted sums of squares, centered at the weighted mean when the
+design spans a constant and uncentered otherwise.
 
 ```moonbit
 let (m, cc) = @regdiag.Wls::from_frame(df, "wage", ["educ", "exper", "expersq"], "educ")
@@ -301,7 +305,7 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `Wls::from_frame(df, y, xs, weight_name, intercept=true)` / `Wls::fit(y, X, weights, names)` | the weighted fit; wrong weight count raises `WeightLength` and nonpositive or nonfinite weights raise `InvalidWeight` |
 | `m.params`, `m.resid`, `m.fitted`, `m.leverage` | estimates and per-observation values |
 | `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
-| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t with residual degrees of freedom |
+| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t for classical covariance and the standard normal for HC0–HC3 |
 | `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()` | summary statistics |
 | `m.breusch_pagan(robust=true)`, `m.white()` | heteroskedasticity LM tests (χ² and F forms) |
 | `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
@@ -320,11 +324,14 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 
 `Wls` uses the same `bse`, `tvalues`, `pvalues`, `conf_int`, `rsquared`, `rsquared_adj`,
 `fvalue` and `f_pvalue` method names as `Ols`. Use `w.cov_params(cov)` for the covariance matrix.
-All coefficient intervals use Student's t with the standard errors from the chosen covariance.
-This corresponds to statsmodels `conf_int(alpha)` on a fit with `use_t=True`.
+Coefficient intervals and p-values use the same distribution, matching statsmodels
+`conf_int(alpha)` with the fit's default `use_t` setting. Methods taking `alpha` require
+`0 < alpha < 1` and raise `RegError::Shape("alpha must be in (0, 1)")` for invalid levels,
+including `NaN`.
 
 All three OLS report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
 column index. When `Ols::from_frame` adds an intercept, it occupies index 0.
+The OLS report methods propagate Durbin-Watson errors when the test applies.
 
 Conclusions flag tests with `p < alpha` and use the exact Durbin-Watson bounds at `alpha`.
 VIF > 10, Cook's D > 4/n and first-stage F < 10 use their own cutoffs.
@@ -348,7 +355,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 264 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 269 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
@@ -382,7 +389,8 @@ The tutorial commands were also run against the bundled `examples/wage.csv`.
   `IV2SLS`, plus the first-stage F against `OLS.f_test`.
 * **Coefficient confidence intervals** — 159 fit, covariance and alpha combinations at `0.01`,
   `0.05` and `0.10` across OLS, WLS and 2SLS. The API and JSON bounds agree with statsmodels
-  0.15.0 `conf_int(alpha)` with `use_t=True` and SciPy 1.15.3 `t.isf` within a relative 1e-9.
+  0.15.0 `conf_int(alpha)` and the corresponding SciPy 1.15.3 `t.isf` or `norm.isf` within a
+  relative 1e-9.
 * **Durbin-Watson bounds** — against SciPy (quad + brentq) and the published table, as above.
 
 ```bash
@@ -424,8 +432,9 @@ bounds and the verification method are the author's, and every result is checked
   `examples/wage.csv` and the synthetic WLS fixtures are bundled under this project's MIT license.
 * `examples/quickstart/wage.csv` contains the header and the first 30 synthetic records from
   `examples/wage.csv` (MIT).
-* statsmodels 0.15.0 `LikelihoodModelResults.conf_int` with `use_t=True` and SciPy 1.15.3
-  `scipy.stats.t.isf` — references for coefficient confidence bounds (both BSD-3-Clause).
+* statsmodels 0.15.0 `LikelihoodModelResults.conf_int` with the fitted model's default `use_t`
+  and SciPy 1.15.3 `scipy.stats.t.isf` and `scipy.stats.norm.isf` are the references for coefficient
+  confidence bounds (both BSD-3-Clause).
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
 * J. G. MacKinnon, H. White (1985), "Some heteroskedasticity-consistent covariance matrix estimators
   with improved finite sample properties", *Journal of Econometrics* 29 — HC1–HC3.

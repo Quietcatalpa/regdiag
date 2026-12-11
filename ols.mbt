@@ -333,7 +333,7 @@ pub fn Ols::tvalues(self : Ols, cov : CovType) -> FixedArray[Double] {
 }
 
 ///|
-/// Whether coefficient p-values use Student's t (`true`) or the normal.
+/// Whether coefficient inference uses Student's t (`true`) or the normal.
 pub fn CovType::uses_t(self : CovType) -> Bool {
   self == NonRobust
 }
@@ -360,13 +360,26 @@ pub fn Ols::pvalues(self : Ols, cov : CovType) -> FixedArray[Double] {
 let default_alpha : Double = 0.05
 
 ///|
+fn validate_alpha(alpha : Double) -> Unit raise RegError {
+  if !(alpha > 0.0 && alpha < 1.0) {
+    raise Shape("alpha must be in (0, 1)")
+  }
+}
+
+///|
 fn coefficient_intervals(
   params : FixedArray[Double],
   se : FixedArray[Double],
   df_resid : Double,
+  use_t : Bool,
   alpha : Double,
-) -> (FixedArray[Double], FixedArray[Double]) {
-  let q = @dist.t_isf(alpha / 2.0, df_resid)
+) -> (FixedArray[Double], FixedArray[Double]) raise RegError {
+  validate_alpha(alpha)
+  let q = if use_t {
+    @dist.t_isf(alpha / 2.0, df_resid)
+  } else {
+    @dist.normal_isf(alpha / 2.0)
+  }
   let k = params.length()
   (
     FixedArray::makei(k, j => params[j] - q * se[j]),
@@ -375,14 +388,21 @@ fn coefficient_intervals(
 }
 
 ///|
-/// Student's t confidence bounds `(lower, upper)` at level `1 - alpha`,
-/// using the selected covariance's standard errors. Requires `0 < alpha < 1`.
+/// Confidence bounds `(lower, upper)` at level `1 - alpha`, using Student's t
+/// for classical covariance and the standard normal for HC0–HC3.
+/// Raises `Shape` unless `0 < alpha < 1`.
 pub fn Ols::conf_int(
   self : Ols,
   cov : CovType,
   alpha~ : Double = default_alpha,
-) -> (FixedArray[Double], FixedArray[Double]) {
-  coefficient_intervals(self.params, self.bse(cov), self.df_resid(), alpha)
+) -> (FixedArray[Double], FixedArray[Double]) raise RegError {
+  coefficient_intervals(
+    self.params,
+    self.bse(cov),
+    self.df_resid(),
+    cov.uses_t(),
+    alpha,
+  )
 }
 
 ///|

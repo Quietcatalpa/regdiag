@@ -38,6 +38,7 @@ test "OLS report from the command line" {
     "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--robust", "HC1",
   ])
   assert_true(robust.contains("Coefficient covariance: HC1"))
+  assert_true(robust.contains("-1.223636      0.060175"))
   let json = run(["--data", "d.csv", "--y", "y", "--x", "x1", "--json"])
   assert_true(json.has_prefix("{"))
   assert_true(json.contains("\"covariance\": \"nonrobust\""))
@@ -50,7 +51,24 @@ test "2SLS from the command line" {
     "z",
   ])
   assert_true(out.contains("Two-Stage Least Squares"))
+  assert_true(out.contains("t-Statistic"))
   assert_true(out.contains("First stage"))
+}
+
+///|
+test "2SLS CLI rejects robust covariance for text and JSON output" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x2", "--endog", "x1", "--instruments",
+    "z",
+  ]
+  for output in [[], ["--json"]] {
+    for cov in ["hc3", "badvalue"] {
+      assert_eq(
+        run(args + ["--robust", cov] + output),
+        "error: --robust is not supported for 2SLS",
+      )
+    }
+  }
 }
 
 ///|
@@ -146,6 +164,7 @@ test "errors are explained" {
       #|
       #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
       #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
+      #|--robust selects HC standard errors for OLS or WLS.
       #|--weights VAR uses a column of finite, strictly positive WLS weights.
       #|--gq-sort VAR uses a variable from --x.
       #|--bg-lags N takes a positive integer.
@@ -289,7 +308,7 @@ test "WLS CLI accepts scientific notation for alpha with robust covariance" {
   ]
   let text = run(args)
   assert_true(text.contains("Confidence level: 99%"))
-  assert_true(text.contains("-2.823233      1.415049"))
+  assert_true(text.contains("-2.176419      0.768235"))
   let json = run(args + ["--json"])
   assert_true(json.contains("\"alpha\": 0.01"))
   assert_true(json.contains("\"ci_low\":"))

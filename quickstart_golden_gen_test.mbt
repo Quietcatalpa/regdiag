@@ -52,10 +52,10 @@ test "golden reviewer quick start wage report" {
     0.42816879424101795, 0.10978032647582928, 0.8349422949230004,
   ])
   check_vec("ci_low", low, [
-    -2.988298454810029, -0.09310133313559804, -0.07509833161731663,
+    -2.7622233854053935, -0.07360465894751017, -0.0712130172342092,
   ])
   check_vec("ci_high", high, [
-    6.7370560651296385, 0.7456115286507625, 0.0920411052814509,
+    6.510980995725003, 0.7261148544626748, 0.08815579089834347,
   ])
   check_vec("rsquared", [m.rsquared()], [0.11271977067983119])
   check_vec(
@@ -72,9 +72,9 @@ test "golden reviewer quick start wage report" {
   for
     line in [
       "Included observations: 29", "Missing values: 1 of 30 rows dropped for missing values (wage: 1)",
-      "Coefficient covariance: HC3 (heteroskedasticity-robust)", "const                 1.874379      2.365657      0.792329    0.4282     -2.988298      6.737056",
-      "educ                  0.326255      0.204014      1.599181    0.1098     -0.093101      0.745612",
-      "exper                 0.008471      0.040656      0.208367    0.8349     -0.075098      0.092041",
+      "Coefficient covariance: HC3 (heteroskedasticity-robust)", "const                 1.874379      2.365657      0.792329    0.4282     -2.762223      6.510981",
+      "educ                  0.326255      0.204014      1.599181    0.1098     -0.073605      0.726115",
+      "exper                 0.008471      0.040656      0.208367    0.8349     -0.071213      0.088156",
       "R-squared                   0.112720    Mean dependent var            6.306897",
       "  Breusch-Pagan (Koenker)     LM = 3.383, df = 2, p = 0.1842", "  White                       LM = 6.143, df = 5, p = 0.2926",
     ] {

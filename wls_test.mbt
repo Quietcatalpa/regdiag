@@ -126,3 +126,21 @@ test "WLS detects constants before applying weights" {
   assert_false(m.has_intercept)
   check_wls_stat("uncentered R-squared", m.rsquared(), 64.0 / 74.0)
 }
+
+///|
+test "WLS text omits undefined overall F statistics" {
+  let (constant, _) = @regdiag.Wls::from_frame(data_wls_small20(), "y", [], "w")
+  assert_true(constant.fvalue(NonRobust).is_nan())
+  assert_false(constant.summary().contains("F-statistic"))
+
+  let (implicit, _) = @regdiag.Wls::from_frame(
+    data_wls_implicit(),
+    "y",
+    ["group_a", "group_b"],
+    "w",
+    intercept=false,
+  )
+  assert_true(implicit.fvalue(HC3).is_nan())
+  assert_false(implicit.summary(cov=HC3).contains("F-statistic"))
+  assert_true(implicit.summary().contains("Prob(F-statistic)"))
+}

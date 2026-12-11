@@ -6,9 +6,9 @@ Coefficient covariance: HC3 (heteroskedasticity-robust)
 Confidence level: 95%
 
 Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
-const                 1.874379      2.365657      0.792329    0.4282     -2.988298      6.737056
-educ                  0.326255      0.204014      1.599181    0.1098     -0.093101      0.745612
-exper                 0.008471      0.040656      0.208367    0.8349     -0.075098      0.092041
+const                 1.874379      2.365657      0.792329    0.4282     -2.762223      6.510981
+educ                  0.326255      0.204014      1.599181    0.1098     -0.073605      0.726115
+exper                 0.008471      0.040656      0.208367    0.8349     -0.071213      0.088156
 
 R-squared                   0.112720    Mean dependent var            6.306897
 Adjusted R-squared          0.044467    S.D. dependent var            3.480722

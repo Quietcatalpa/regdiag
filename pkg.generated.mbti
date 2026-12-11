@@ -106,7 +106,7 @@ pub struct Iv2sls {
   first_stage : Array[FirstStage]
 }
 pub fn Iv2sls::bse(Self) -> FixedArray[Double]
-pub fn Iv2sls::conf_int(Self, alpha? : Double) -> (FixedArray[Double], FixedArray[Double])
+pub fn Iv2sls::conf_int(Self, alpha? : Double) -> (FixedArray[Double], FixedArray[Double]) raise RegError
 pub fn Iv2sls::df_model(Self) -> Double
 pub fn Iv2sls::df_resid(Self) -> Double
 pub fn Iv2sls::fit(FixedArray[Double], @linalg.Mat, @linalg.Mat, Array[String], endog~ : Array[Int32], excluded~ : Array[Int32]) -> Self raise RegError
@@ -114,8 +114,8 @@ pub fn Iv2sls::from_frame(@data.DataFrame, String, exog~ : Array[String], endog~
 pub fn Iv2sls::pvalues(Self) -> FixedArray[Double]
 pub fn Iv2sls::rsquared(Self) -> Double
 pub fn Iv2sls::scale(Self) -> Double
-pub fn Iv2sls::summary(Self, y_name? : String, missing_note? : String, alpha? : Double) -> String
-pub fn Iv2sls::to_json(Self, y_name? : String, alpha? : Double) -> @json.Json
+pub fn Iv2sls::summary(Self, y_name? : String, missing_note? : String, alpha? : Double) -> String raise RegError
+pub fn Iv2sls::to_json(Self, y_name? : String, alpha? : Double) -> @json.Json raise RegError
 pub fn Iv2sls::tvalues(Self) -> FixedArray[Double]
 
 pub struct JarqueBera {
@@ -156,11 +156,11 @@ pub fn Ols::breusch_godfrey(Self, nlags? : Int32) -> LmTest raise RegError
 pub fn Ols::breusch_pagan(Self, robust? : Bool) -> LmTest
 pub fn Ols::bse(Self, CovType) -> FixedArray[Double]
 pub fn Ols::condition_number(Self) -> Double
-pub fn Ols::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double])
+pub fn Ols::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double]) raise RegError
 pub fn Ols::cov_params(Self, CovType) -> @linalg.Mat
 pub fn Ols::df_model(Self) -> Double
 pub fn Ols::df_resid(Self) -> Double
-pub fn Ols::diagnose(Self, cov? : CovType, rows? : Array[Int32], gq_sort? : Int32, bg_lags? : Int32, alpha? : Double) -> Array[Finding]
+pub fn Ols::diagnose(Self, cov? : CovType, rows? : Array[Int32], gq_sort? : Int32, bg_lags? : Int32, alpha? : Double) -> Array[Finding] raise RegError
 pub fn Ols::durbin_watson(Self) -> Double
 pub fn Ols::durbin_watson_test(Self, alpha? : Double) -> DwTest raise RegError
 pub fn Ols::ess(Self) -> Double
@@ -178,8 +178,8 @@ pub fn Ols::ramsey_reset(Self, power? : Int32) -> ResetTest raise RegError
 pub fn Ols::rsquared(Self) -> Double
 pub fn Ols::rsquared_adj(Self) -> Double
 pub fn Ols::scale(Self) -> Double
-pub fn Ols::summary(Self, cov? : CovType, y_name? : String, missing_note? : String, rows? : Array[Int32], gq_sort? : Int32, bg_lags? : Int32, alpha? : Double) -> String
-pub fn Ols::to_json(Self, cov? : CovType, y_name? : String, gq_sort? : Int32, bg_lags? : Int32, alpha? : Double) -> @json.Json
+pub fn Ols::summary(Self, cov? : CovType, y_name? : String, missing_note? : String, rows? : Array[Int32], gq_sort? : Int32, bg_lags? : Int32, alpha? : Double) -> String raise RegError
+pub fn Ols::to_json(Self, cov? : CovType, y_name? : String, gq_sort? : Int32, bg_lags? : Int32, alpha? : Double) -> @json.Json raise RegError
 pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
 pub fn Ols::vif(Self) -> FixedArray[Double]
 pub fn Ols::wald_f(Self, Array[Int32], CovType) -> (Double, Double)
@@ -207,7 +207,7 @@ pub struct Wls {
   // private fields
 }
 pub fn Wls::bse(Self, CovType) -> FixedArray[Double]
-pub fn Wls::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double])
+pub fn Wls::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double]) raise RegError
 pub fn Wls::cov_params(Self, CovType) -> @linalg.Mat
 pub fn Wls::df_model(Self) -> Double
 pub fn Wls::df_resid(Self) -> Double
@@ -218,8 +218,8 @@ pub fn Wls::fvalue(Self, CovType) -> Double
 pub fn Wls::pvalues(Self, CovType) -> FixedArray[Double]
 pub fn Wls::rsquared(Self) -> Double
 pub fn Wls::rsquared_adj(Self) -> Double
-pub fn Wls::summary(Self, cov? : CovType, y_name? : String, missing_note? : String, alpha? : Double) -> String
-pub fn Wls::to_json(Self, cov? : CovType, y_name? : String, alpha? : Double) -> @json.Json
+pub fn Wls::summary(Self, cov? : CovType, y_name? : String, missing_note? : String, alpha? : Double) -> String raise RegError
+pub fn Wls::to_json(Self, cov? : CovType, y_name? : String, alpha? : Double) -> @json.Json raise RegError
 pub fn Wls::tvalues(Self, CovType) -> FixedArray[Double]
 
 // Type aliases
