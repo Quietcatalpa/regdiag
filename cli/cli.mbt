@@ -10,11 +10,12 @@ pub(all) suberror CliError {
 pub let usage : String =
   #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
   #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+  #|               [--weights VAR]   (WLS)
   #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
   #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
   #|
-  #|Fits OLS (or 2SLS when --endog and --instruments are given) and prints an
-  #|EViews-style table, the regression diagnostics and their conclusions.
+  #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
+  #|--weights VAR uses a column of finite, strictly positive WLS weights.
   #|--gq-sort VAR uses a variable from --x.
   #|--bg-lags N takes a positive integer.
   #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
@@ -94,6 +95,8 @@ fn model_error(e : Error) -> String {
     @regdiag.TooFewObservations(nobs~, k~) =>
       "only \{nobs} complete observations for \{k} coefficients"
     @regdiag.Shape(msg) => msg
+    @regdiag.WeightLength(expected~, actual~) =>
+      "expected \{expected} weights, got \{actual}"
     _ => "the model could not be fitted"
   }
 }
@@ -117,6 +120,14 @@ pub fn run(
       i = i + 1
       continue
     }
+    if a == "--weights" &&
+      (
+        i + 1 >= argv.length() ||
+        argv[i + 1].trim().length() == 0 ||
+        argv[i + 1].has_prefix("--")
+      ) {
+      raise Usage("--weights requires a column name")
+    }
     if !a.has_prefix("--") || i + 1 >= argv.length() {
       raise Usage("unexpected argument \"\{a}\"\n" + usage)
     }
@@ -134,8 +145,17 @@ pub fn run(
   let xs = list(need("x"))
   let intercept = !flags.contains("--no-intercept")
   let endog = opts.get("endog")
+  let weights = opts.get("weights")
   let sort_var = opts.get("gq-sort")
   let lag_arg = opts.get("bg-lags")
+  if weights is Some(_) {
+    if endog is Some(_) || opts.contains("instruments") {
+      raise Usage("--weights cannot be combined with --endog or --instruments")
+    }
+    if sort_var is Some(_) || lag_arg is Some(_) {
+      raise Usage("--gq-sort and --bg-lags are only supported for OLS")
+    }
+  }
   if endog is Some(_) && (sort_var is Some(_) || lag_arg is Some(_)) {
     raise Usage("--gq-sort and --bg-lags are only supported for OLS")
   }
@@ -197,6 +217,20 @@ pub fn run(
     Some("hc3") => HC3
     Some(other) =>
       raise Usage("unknown --robust \{other}; use hc0, hc1, hc2 or hc3")
+  }
+  if weights is Some(name) {
+    let (m, cc) = @regdiag.Wls::from_frame(df, y, xs, name, intercept~) catch {
+      @regdiag.InvalidWeight(row~) =>
+        raise Usage(
+          "--weights \{name}: weight at data row \{row + 1} must be finite and strictly positive",
+        )
+      e => raise Usage(model_error(e))
+    }
+    return if flags.contains("--json") {
+      m.to_json(cov~, y_name=y).stringify(indent=2)
+    } else {
+      m.summary(cov~, y_name=y, missing_note=cc.summary())
+    }
   }
   let (m, cc) = @regdiag.Ols::from_frame(df, y, xs, intercept~) catch {
     e => raise Usage(model_error(e))

@@ -202,18 +202,24 @@ fn data_{name}() -> @data.DataFrame raise {{
 """
 
 
-def sm_fit(ds, cov="nonrobust"):
+def sm_fit(ds, cov="nonrobust", weight=None):
     import pandas as pd
     import statsmodels.api as sm
 
     df = pd.DataFrame(ds["cols"])
     for c, rows in ds.get("missing", {}).items():
         df.loc[rows, c] = np.nan
-    df = df.dropna(subset=[ds["y"]] + ds["x"])
+    variables = [ds["y"], *ds["x"]]
+    if weight is not None and weight not in variables:
+        variables.append(weight)
+    df = df.dropna(subset=variables)
     X = df[ds["x"]]
     if ds["intercept"]:
         X = sm.add_constant(X, has_constant="add")
-    model = sm.OLS(df[ds["y"]], X)
+    if weight is None:
+        model = sm.OLS(df[ds["y"]], X)
+    else:
+        model = sm.WLS(df[ds["y"]], X, weights=df[weight])
     res = model.fit() if cov == "nonrobust" else model.fit(cov_type=cov)
     return res, df
 
@@ -401,6 +407,86 @@ def example_wage():
 
     return dict(cols=pd.read_csv(EXAMPLE_WAGE_CSV), y="wage",
                 x=["educ", "exper", "expersq"], intercept=True)
+
+
+# ---------------------------------------------------------------- WLS
+def gen_wls():
+    import statsmodels
+
+    existing = datasets()
+    small = existing["small20"]
+    small_weighted = dict(
+        small, cols={**small["cols"], "w": (0.5 + np.abs(small["cols"]["x1"])).round(4)},
+        missing={"w": [2]},
+    )
+    implicit = dict(
+        cols={
+            "y": [2.0, 4.1, 3.4, 2.8, 6.5, 5.9, 5.2, 5.6],
+            "group_a": [1.0] * 4 + [0.0] * 4,
+            "group_b": [0.0] * 4 + [1.0] * 4,
+            "w": [0.8, 2.3, 1.5, 0.5, 4.2, 1.1, 0.7, 1.4],
+        },
+        y="y", x=["group_a", "group_b"], intercept=False,
+    )
+    cases = {
+        "wls_small20": (small_weighted, "w"),
+        "noconst50": (existing["noconst50"], "x"),
+        "example_wage": (example_wage(), "educ"),
+        "wls_implicit": (implicit, "w"),
+    }
+    body = [frame_code("wls_small20", small_weighted), frame_code("wls_implicit", implicit)]
+    count = 0
+    for name, (ds, weight) in cases.items():
+        result, _ = sm_fit(ds, weight=weight)
+        summary = dict(
+            nobs=int(result.nobs), has_intercept=bool(result.k_constant),
+            df_model=result.df_model, df_resid=result.df_resid,
+            rsquared=result.rsquared, rsquared_adj=result.rsquared_adj,
+        )
+        payload = dict(
+            statsmodels=statsmodels.__version__, scipy=scipy.__version__,
+            weight_variable=weight, summary=summary, covs={},
+        )
+        for sm_cov, mbt_cov in COVS:
+            r, _ = sm_fit(ds, sm_cov, weight=weight)
+            f, f_p = float(r.fvalue), float(r.f_pvalue)
+            ci = np.asarray(r.conf_int())
+            coefs = np.column_stack([r.params, r.bse, r.tvalues, r.pvalues, ci])
+            covariance = np.asarray(r.cov_params())
+            payload["covs"][sm_cov] = dict(
+                coefficients=[
+                    dict(zip(("coef", "std_err", "stat", "pvalue", "ci_low", "ci_high"), row))
+                    for row in coefs.tolist()
+                ],
+                cov_params=covariance.tolist(),
+                fvalue=f if math.isfinite(f) else None,
+                f_pvalue=f_p if math.isfinite(f_p) else None,
+            )
+            coef_rows = ", ".join(mbt_floats(row) for row in coefs)
+            body.append(f"""
+///|
+test "golden WLS {name.removeprefix('wls_')} {sm_cov}" {{
+  let (m, _) = @regdiag.Wls::from_frame(
+    data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, "{weight}", intercept={str(ds['intercept']).lower()},
+  )
+  assert_eq(m.nobs, {summary['nobs']})
+  assert_eq(m.has_intercept, {str(summary['has_intercept']).lower()})
+  assert_eq(m.df_model(), {mbt_float(result.df_model)})
+  assert_eq(m.df_resid(), {mbt_float(result.df_resid)})
+  check_wls_golden(
+    m, @regdiag.CovType::{mbt_cov},
+    [{coef_rows}],
+    {mbt_floats(covariance.ravel())},
+    {mbt_floats([r.rsquared, r.rsquared_adj, f, f_p])},
+  )
+}}
+""")
+            count += 1
+        write_json("wls", name.removeprefix("wls_"), payload)
+    path = ROOT / "wls_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return count
 
 
 # ---------------------------------------------------------------- specification
@@ -716,6 +802,7 @@ def main():
     n = gen_dist()
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
+    print(f"{gen_wls()} WLS golden test(s)")
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")
     print(f"{gen_reset()} Ramsey RESET golden test(s)")

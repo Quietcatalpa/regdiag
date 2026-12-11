@@ -291,25 +291,12 @@ fn Ols::report_findings(
 }
 
 ///|
-/// EViews-style text report for the given covariance type, with the
-/// diagnostics below the table.
-pub fn Ols::summary(
+fn Ols::write_coefficient_table(
   self : Ols,
-  cov~ : CovType = NonRobust,
-  y_name~ : String = "y",
-  missing_note~ : String = "",
-  rows? : Array[Int32],
-  gq_sort? : Int32,
-  bg_lags? : Int32,
-) -> String {
-  let b = StringBuilder()
+  b : StringBuilder,
+  cov : CovType,
+) -> Unit {
   let stat_label = if cov.uses_t() { "t-Statistic" } else { "z-Statistic" }
-  b.write_string("Dependent Variable: \{y_name}\n")
-  b.write_string("Method: Least Squares\n")
-  b.write_string("Included observations: \{self.nobs}\n")
-  if missing_note != "" {
-    b.write_string("Missing values: \{missing_note}\n")
-  }
   b.write_string(
     "Coefficient covariance: \{cov.label()}\{if cov.uses_t() { "" } else { " (heteroskedasticity-robust)" }}\n\n",
   )
@@ -334,6 +321,28 @@ pub fn Ols::summary(
       "\n",
     )
   }
+}
+
+///|
+/// EViews-style text report for the given covariance type, with the
+/// diagnostics below the table.
+pub fn Ols::summary(
+  self : Ols,
+  cov~ : CovType = NonRobust,
+  y_name~ : String = "y",
+  missing_note~ : String = "",
+  rows? : Array[Int32],
+  gq_sort? : Int32,
+  bg_lags? : Int32,
+) -> String {
+  let b = StringBuilder()
+  b.write_string("Dependent Variable: \{y_name}\n")
+  b.write_string("Method: Least Squares\n")
+  b.write_string("Included observations: \{self.nobs}\n")
+  if missing_note != "" {
+    b.write_string("Missing values: \{missing_note}\n")
+  }
+  self.write_coefficient_table(b, cov)
   let mut ybar = 0.0
   for v in self.y {
     ybar = ybar + v
@@ -423,19 +432,12 @@ pub fn Ols::summary(
 }
 
 ///|
-/// The same content as `summary` as a JSON value.
-pub fn Ols::to_json(
-  self : Ols,
-  cov~ : CovType = NonRobust,
-  y_name~ : String = "y",
-  gq_sort? : Int32,
-  bg_lags? : Int32,
-) -> Json {
+fn Ols::json_coefficients(self : Ols, cov : CovType) -> Array[Json] {
   let se = self.bse(cov)
   let t = self.tvalues(cov)
   let p = self.pvalues(cov)
   let (lo, hi) = self.conf_int(cov)
-  let coefs : Array[Json] = Array::makei(self.k, j => {
+  Array::makei(self.k, j => {
     "name": Json::string(self.names[j]),
     "coef": Json::number(self.params[j]),
     "std_err": Json::number(se[j]),
@@ -444,6 +446,17 @@ pub fn Ols::to_json(
     "ci_low": Json::number(lo[j]),
     "ci_high": Json::number(hi[j]),
   })
+}
+
+///|
+/// The same content as `summary` as a JSON value.
+pub fn Ols::to_json(
+  self : Ols,
+  cov~ : CovType = NonRobust,
+  y_name~ : String = "y",
+  gq_sort? : Int32,
+  bg_lags? : Int32,
+) -> Json {
   let (findings, gq_result) = self.report_findings(cov, gq_sort?, bg_lags?)
   let diags : Array[Json] = findings.map(f => {
     "test": Json::string(f.name),
@@ -460,7 +473,7 @@ pub fn Ols::to_json(
     "dependent": Json::string(y_name),
     "nobs": Json::number(self.nobs.to_double()),
     "covariance": Json::string(cov.label()),
-    "coefficients": Json::array(coefs),
+    "coefficients": Json::array(self.json_coefficients(cov)),
     "rsquared": Json::number(self.rsquared()),
     "rsquared_adj": Json::number(self.rsquared_adj()),
     "fvalue": Json::number(self.fvalue(cov)),
@@ -489,4 +502,62 @@ pub fn Ols::to_json(
     report["bg_lags"] = Json::number(lags.to_double())
   }
   Json::object(report)
+}
+
+///|
+/// EViews-style weighted coefficient and fit summary.
+pub fn Wls::summary(
+  self : Wls,
+  cov~ : CovType = NonRobust,
+  y_name~ : String = "y",
+  missing_note~ : String = "",
+) -> String {
+  let b = StringBuilder()
+  b.write_string("Dependent Variable: \{y_name}\n")
+  b.write_string("Method: Weighted Least Squares (WLS)\n")
+  b.write_string("Weight variable: \{self.weight_name}\n")
+  b.write_string("Included observations: \{self.nobs}\n")
+  if missing_note != "" {
+    b.write_string("Missing values: \{missing_note}\n")
+  }
+  self.weighted.write_coefficient_table(b, cov)
+  b.write_string("\n")
+  for
+    (label, value, digits) in [
+      ("R-squared", self.rsquared(), 6),
+      ("Adjusted R-squared", self.rsquared_adj(), 6),
+      ("F-statistic", self.fvalue(cov), 4),
+      ("Prob(F-statistic)", self.f_pvalue(cov), 6),
+    ] {
+    b.write_string(rpad(label, 22) + lpad(fmt_fixed(value, digits), 14) + "\n")
+  }
+  b.to_string()
+}
+
+///|
+/// Weighted coefficient and fit summary as JSON.
+pub fn Wls::to_json(
+  self : Wls,
+  cov~ : CovType = NonRobust,
+  y_name~ : String = "y",
+) -> Json {
+  let statistic = (value : Double) => {
+    if value.is_nan() || value.is_inf() {
+      Json::null()
+    } else {
+      Json::number(value)
+    }
+  }
+  {
+    "dependent": Json::string(y_name),
+    "method": Json::string("WLS"),
+    "weight_variable": Json::string(self.weight_name),
+    "nobs": Json::number(self.nobs.to_double()),
+    "covariance": Json::string(cov.label()),
+    "coefficients": Json::array(self.weighted.json_coefficients(cov)),
+    "rsquared": statistic(self.rsquared()),
+    "rsquared_adj": statistic(self.rsquared_adj()),
+    "fvalue": statistic(self.fvalue(cov)),
+    "f_pvalue": statistic(self.f_pvalue(cov)),
+  }
 }

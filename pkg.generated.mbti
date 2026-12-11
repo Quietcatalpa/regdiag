@@ -23,6 +23,12 @@ pub(all) suberror RegError {
   Shape(String)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror WeightError {
+  WeightLength(expected~ : Int32, actual~ : Int32)
+  InvalidWeight(row~ : Int32)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Alternative {
@@ -184,6 +190,34 @@ pub struct ResetTest {
   chi2_pvalue : Double
   chi2_df : Double
 }
+
+pub struct Wls {
+  names : Array[String]
+  weight_name : String
+  nobs : Int32
+  k : Int32
+  has_intercept : Bool
+  params : FixedArray[Double]
+  fitted : FixedArray[Double]
+  resid : FixedArray[Double]
+  leverage : FixedArray[Double]
+  // private fields
+}
+pub fn Wls::bse(Self, CovType) -> FixedArray[Double]
+pub fn Wls::conf_int(Self, CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double])
+pub fn Wls::cov_params(Self, CovType) -> @linalg.Mat
+pub fn Wls::df_model(Self) -> Double
+pub fn Wls::df_resid(Self) -> Double
+pub fn Wls::f_pvalue(Self, CovType) -> Double
+pub fn Wls::fit(FixedArray[Double], @linalg.Mat, FixedArray[Double], Array[String], weight_name? : String) -> Self raise
+pub fn Wls::from_frame(@data.DataFrame, String, Array[String], String, intercept? : Bool) -> (Self, @data.CompleteCases) raise
+pub fn Wls::fvalue(Self, CovType) -> Double
+pub fn Wls::pvalues(Self, CovType) -> FixedArray[Double]
+pub fn Wls::rsquared(Self) -> Double
+pub fn Wls::rsquared_adj(Self) -> Double
+pub fn Wls::summary(Self, cov? : CovType, y_name? : String, missing_note? : String) -> String
+pub fn Wls::to_json(Self, cov? : CovType, y_name? : String) -> @json.Json
+pub fn Wls::tvalues(Self, CovType) -> FixedArray[Double]
 
 // Type aliases
 

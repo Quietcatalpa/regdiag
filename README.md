@@ -1,6 +1,6 @@
 # regdiag
 
-Regression diagnostics for MoonBit: fit OLS or 2SLS and get the tests an econometrics course (or a
+Regression diagnostics for MoonBit: fit OLS, WLS or 2SLS and get the tests an econometrics course (or a
 referee) asks for — robust standard errors, heteroskedasticity, autocorrelation, functional form,
 collinearity, influential observations and normality — each with a plain conclusion, and every
 number checked against statsmodels.
@@ -33,7 +33,7 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary(), rows=cc.kep
 The bundled example contains 526 synthetic wage records with three missing cells.
 
 ```bash
-moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
 ```
 
 The command prints the following report.
@@ -85,7 +85,7 @@ Conclusions
 * `--bg-lags N` uses `N` lags for Breusch-Godfrey. `N` must be a positive integer and leave residual
   degrees of freedom in the auxiliary regression. The default is `min(10, n / 5)` using integer division.
 
-The CLI rejects both options for 2SLS. For OLS, `--json` includes `gq` and `bg_lags` when their
+For OLS, `--json` includes `gq` and `bg_lags` when their
 respective options are supplied. `gq` contains the sort variable, F statistic, degrees of freedom,
 and p-value, or is `null` if the test cannot be estimated.
 
@@ -96,6 +96,49 @@ heteroskedasticity conclusions to "robust HC3 standard errors are already in use
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
 the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
 
+## Weighted least squares
+
+Use `--weights VAR` to fit WLS with a numeric CSV column as precision weights. Every weight in the
+complete-case sample must be finite and strictly positive. A row with a missing weight, response,
+or predictor is dropped and counted in the text report. The weight column may also be a predictor.
+Use `--no-intercept` to skip adding a constant column. The options `--gq-sort` and `--bg-lags` are
+specific to OLS, and `--endog` and `--instruments` select 2SLS.
+
+```bash
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --weights educ --robust hc3
+```
+
+```text
+Dependent Variable: wage
+Method: Weighted Least Squares (WLS)
+Weight variable: educ
+Included observations: 523
+Missing values: 3 of 526 rows dropped for missing values (wage: 2, educ: 1)
+Coefficient covariance: HC3 (heteroskedasticity-robust)
+
+Variable           Coefficient    Std. Error   z-Statistic     Prob.
+const                -3.067803      1.089321     -2.816252    0.0049
+educ                  0.640239      0.075693      8.458351    0.0000
+exper                 0.198253      0.065268      3.037538    0.0024
+expersq              -0.003979      0.001568     -2.536647    0.0112
+
+R-squared                   0.164541
+Adjusted R-squared          0.159711
+F-statistic                  25.6037
+Prob(F-statistic)           0.000000
+```
+
+Append `--json` to get `"method": "WLS"`, `"weight_variable": "educ"`, the coefficient table with
+confidence intervals, and the fit statistics at full precision. The example's JSON F p-value is
+`1.84547203535377e-15`. Omit `--robust` for classical standard errors and t tests. With HC0–HC3,
+the coefficient tests use normal p-values and the overall F is a Wald F. R² uses weighted sums
+of squares, centered at the weighted mean when the design spans a constant and uncentered otherwise.
+
+```moonbit
+let (m, cc) = @regdiag.Wls::from_frame(df, "wage", ["educ", "exper", "expersq"], "educ")
+println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
+```
+
 ## API at a glance
 
 | Call | What it gives |
@@ -103,6 +146,7 @@ the coefficient table uses HC standard errors. They omit RESET when the augmente
 | `@data.parse_csv(text, na_values=...)` | numeric table; missing cells explicit, bad cells are errors with line and column |
 | `df.complete_cases(vars)` | listwise deletion with kept / dropped rows and a per-variable count |
 | `Ols::from_frame(df, y, xs, intercept=true)` / `Ols::fit(y, X, names)` | the fitted model; perfect collinearity raises `Collinear(name)` |
+| `Wls::from_frame(df, y, xs, weight_name, intercept=true)` / `Wls::fit(y, X, weights, names)` | the weighted fit; wrong weight count raises `WeightLength` and nonpositive or nonfinite weights raise `InvalidWeight` |
 | `m.params`, `m.resid`, `m.fitted`, `m.leverage` | estimates and per-observation values |
 | `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)`, `m.conf_int(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
 | `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()`, `condition_number()` | summary statistics |
@@ -117,8 +161,12 @@ the coefficient table uses HC standard errors. They omit RESET when the augmente
 | `Iv2sls::from_frame(df, y, exog=, endog=, instruments=)` | 2SLS with first-stage F per endogenous regressor |
 | `dw_critical_bounds(n, k', alpha=0.05)` | Durbin-Watson critical values for any n and k' |
 | `m.summary(cov=, ...)`, `m.to_json(cov=)`, `m.diagnose(cov=)` | text report, JSON, findings with conclusions |
+| `w.summary(cov=, ...)`, `w.to_json(cov=)` | WLS text and JSON reports with the method, weight variable, coefficient inference and weighted fit statistics |
 
-All three report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
+`Wls` uses the same `bse`, `tvalues`, `pvalues`, `conf_int`, `rsquared`, `rsquared_adj`,
+`fvalue` and `f_pvalue` method names as `Ols`. Use `w.cov_params(cov)` for the covariance matrix.
+
+All three OLS report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
 column index. When `Ols::from_frame` adds an intercept, it occupies index 0.
 
 Thresholds used for conclusions: p < 0.05 for the tests, VIF > 10, Cook's D > 4/n, first-stage
@@ -143,7 +191,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 175 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 203 tests in total.
 
 * **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
   χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as
@@ -152,6 +200,11 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
   a single regressor, a CSV with NA cells, AR(1) errors) × 5 covariance types against statsmodels
   0.15.0: coefficients, standard errors, t/z, p-values, confidence intervals, F, R², AIC, BIC,
   log-likelihood, condition number — all within a relative 1e-9.
+* **WLS** — 4 data sets × 5 covariance types against statsmodels 0.15.0, including
+  `examples/wage.csv` with `educ` weights, a missing weight, a design without an intercept, and
+  a design with an implicit intercept. Coefficients, covariance matrices, standard errors, t/z,
+  p-values, confidence intervals, R², adjusted R² and defined F statistics and p-values agree
+  within a relative 1e-9. The JSON report is checked against the same references.
 * **Diagnostics** — Breusch-Pagan (both forms), White (including a design where one product column
   duplicates a regressor), Goldfeld-Quandt (six variants), Durbin-Watson, Breusch-Godfrey (1–10 lags,
   with and without intercept), VIF, Jarque-Bera and the full influence tables (leverage, studentised
@@ -171,7 +224,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ```bash
 python -m pip install -r tools/requirements.txt   # only to regenerate golden data
 python tools/gen_golden.py
-moon test
+moon test --frozen
 ```
 
 ## Not in scope
@@ -202,6 +255,9 @@ bounds and the verification method are the author's, and every result is checked
 
 * statsmodels 0.15.0 — reference implementation for the golden tests (BSD-3-Clause); SciPy 1.15.3
   for the distributions (BSD-3-Clause). No code is copied.
+* statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references
+  for square-root weighting, HC covariance on the weighted design and R² (BSD-3-Clause).
+  `examples/wage.csv` and the synthetic WLS fixtures are bundled under this project's MIT license.
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
 * J. G. MacKinnon, H. White (1985), "Some heteroskedasticity-consistent covariance matrix estimators
   with improved finite sample properties", *Journal of Econometrics* 29 — HC1–HC3.

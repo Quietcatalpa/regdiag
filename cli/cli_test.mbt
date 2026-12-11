@@ -140,11 +140,12 @@ test "errors are explained" {
       #|error: --y is required
       #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
       #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+      #|               [--weights VAR]   (WLS)
       #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
       #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
       #|
-      #|Fits OLS (or 2SLS when --endog and --instruments are given) and prints an
-      #|EViews-style table, the regression diagnostics and their conclusions.
+      #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
+      #|--weights VAR uses a column of finite, strictly positive WLS weights.
       #|--gq-sort VAR uses a variable from --x.
       #|--bg-lags N takes a positive integer.
       #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
@@ -171,4 +172,73 @@ test "perfect collinearity names the regressor" {
       #|error: b is an exact linear combination of the other regressors (perfect collinearity); drop it
     ),
   )
+}
+
+///|
+test "WLS CLI reports weighted results in text and JSON" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2", "--weights", "z"]
+  let out = run(args + ["--robust", "HC3"])
+  assert_true(
+    out.contains("Method: Weighted Least Squares (WLS)\nWeight variable: z"),
+  )
+  assert_true(out.contains("Included observations: 9"))
+  assert_true(out.contains("1 of 10 rows dropped for missing values (y: 1)"))
+  assert_true(out.contains("Coefficient covariance: HC3"))
+  assert_true(out.contains("z-Statistic"))
+  assert_true(out.contains("0.992743"))
+  assert_true(out.contains("288.1442"))
+  let json = run(args + ["--no-intercept", "--json"])
+  assert_true(json.has_prefix("{"))
+  assert_true(json.contains("\"method\": \"WLS\""))
+  assert_true(json.contains("\"weight_variable\": \"z\""))
+  assert_true(json.contains("\"covariance\": \"nonrobust\""))
+  assert_true(json.contains("\"rsquared\": 0.9967991819"))
+  assert_false(json.contains("\"name\": \"const\""))
+}
+
+///|
+test "WLS CLI requires a weight column name" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1", "--weights"]
+  for suffix in [[], [""], ["--json"]] {
+    assert_eq(run(args + suffix), "error: --weights requires a column name")
+  }
+  assert_eq(run(args + ["absent"]), "error: no column named absent")
+}
+
+///|
+test "WLS CLI reports omitted weights and invalid weights at the original row" {
+  let data =
+    #|y,x,w
+    #|2,1,1
+    #|3,2,NA
+    #|5,3,2
+    #|6,4,3
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x", "--weights", "w"]
+  let out = @cli.run(args, _ => data)
+  assert_true(out.contains("Included observations: 3"))
+  assert_true(out.contains("1 of 4 rows dropped for missing values (w: 1)"))
+  for value in ["0", "-1"] {
+    let invalid = data + "\n8,5," + value
+    let error = @cli.run(args, _ => invalid) catch { @cli.Usage(msg) => msg }
+    assert_eq(
+      error, "--weights w: weight at data row 5 must be finite and strictly positive",
+    )
+  }
+}
+
+///|
+test "WLS CLI rejects incompatible options" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1", "--weights", "z"]
+  for (option, value) in [("--endog", "x2"), ("--instruments", "z")] {
+    assert_eq(
+      run(args + [option, value]),
+      "error: --weights cannot be combined with --endog or --instruments",
+    )
+  }
+  for (option, value) in [("--gq-sort", "x1"), ("--bg-lags", "1")] {
+    assert_eq(
+      run(args + [option, value]),
+      "error: --gq-sort and --bg-lags are only supported for OLS",
+    )
+  }
 }

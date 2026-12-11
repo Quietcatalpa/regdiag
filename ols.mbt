@@ -165,18 +165,27 @@ pub fn Ols::from_frame(
   let vars = [y_name]
   vars.append(x_names)
   let cc = df.complete_cases(vars)
+  let (x, names) = frame_design(cc, x_names, intercept)
+  (Ols::fit(cc.columns[0], x, names), cc)
+}
+
+///|
+fn frame_design(
+  cc : @data.CompleteCases,
+  x_names : Array[String],
+  intercept : Bool,
+) -> (@linalg.Mat, Array[String]) raise @linalg.LinalgError {
   let cols : Array[FixedArray[Double]] = []
   let names : Array[String] = []
   if intercept {
     cols.push(FixedArray::make(cc.kept.length(), 1.0))
     names.push("const")
   }
-  for v in 1..<vars.length() {
-    cols.push(cc.columns[v])
-    names.push(vars[v])
+  for i in 0..<x_names.length() {
+    cols.push(cc.columns[i + 1])
+    names.push(x_names[i])
   }
-  let x = @linalg.Mat::from_columns(cols)
-  (Ols::fit(cc.columns[0], x, names), cc)
+  (@linalg.Mat::from_columns(cols), names)
 }
 
 ///|
