@@ -17,7 +17,8 @@ number checked against statsmodels.
    ```
 
 3. Run `sh examples/quickstart/run.sh` or, in Windows PowerShell, `.\examples\quickstart\run.ps1`.
-   看到 `OK: output matches expected_output.txt` 即为跑通。
+   Both scripts normalize CRLF to LF before comparing the expected report with the CLI output.
+   两份脚本统一换行后比较报告，看到 `OK: output matches expected_output.txt` 即为跑通。
    [Request and expected results / 需求与预期结果](examples/quickstart/REQUEST.md)
 
 ## About regdiag

@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $requestPath = Join-Path $PSScriptRoot 'request.txt'
 $expectedPath = Join-Path $PSScriptRoot 'expected_output.txt'
 $request = [IO.File]::ReadAllText($requestPath).Trim()
-$expected = [IO.File]::ReadAllText($expectedPath)
+$expected = [IO.File]::ReadAllText($expectedPath).Replace("`r`n", "`n")
 
 # Native PowerShell capture splits stdout into lines. Read the process stream
 # directly to preserve line endings and the last newline.
@@ -16,7 +16,7 @@ $startInfo.RedirectStandardOutput = $true
 $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
 $process = [Diagnostics.Process]::Start($startInfo)
 try {
-    $actual = $process.StandardOutput.ReadToEnd()
+    $actual = $process.StandardOutput.ReadToEnd().Replace("`r`n", "`n")
     $process.WaitForExit()
     if ($process.ExitCode -ne 0) {
         exit $process.ExitCode
@@ -34,7 +34,7 @@ $expectedLines = $expected.Split("`n")
 $actualLines = $actual.Split("`n")
 $lineCount = [Math]::Max($expectedLines.Length, $actualLines.Length)
 for ($i = 0; $i -lt $lineCount; $i++) {
-    # Quoted lines keep trailing spaces and carriage returns visible.
+    # Quoted lines keep trailing spaces visible.
     $want = if ($i -lt $expectedLines.Length) { ConvertTo-Json -InputObject $expectedLines[$i] -Compress } else { '(end of output)' }
     $got = if ($i -lt $actualLines.Length) { ConvertTo-Json -InputObject $actualLines[$i] -Compress } else { '(end of output)' }
     if (![string]::Equals($want, $got, [StringComparison]::Ordinal)) {

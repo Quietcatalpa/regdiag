@@ -25,7 +25,8 @@ response, `educ,exper` as predictors, and `hc3` as the covariance option.
    [expected_output.txt](expected_output.txt). It should show 29 observations after dropping one
    row with missing `wage`, an `educ` coefficient of `0.326255` with HC3 standard error `0.204014`,
    and R² of `0.112720`. The Breusch–Pagan and White p-values are `0.1842` and `0.2926`, so neither
-   rejects constant error variance at the 5% level.
+   rejects constant error variance at the 5% level. Both scripts convert CRLF to LF in the
+   expected report and command output before comparing them.
 
 ## 中文
 
@@ -51,3 +52,4 @@ response, `educ,exper` as predictors, and `hc3` as the covariance option.
    [expected_output.txt](expected_output.txt)。剔除一条 `wage` 缺失的记录后，有效样本数为 29，
    `educ` 的系数为 `0.326255`，HC3 标准误为 `0.204014`，R² 为 `0.112720`。
    Breusch–Pagan 和 White 检验的 p 值分别为 `0.1842` 和 `0.2926`，两项检验在 5% 水平下均未拒绝同方差假设。
+   两份脚本都会先把预期报告和命令输出的 CRLF 转成 LF，再逐字比较。
