@@ -1,6 +1,6 @@
 // Reports: an EViews-style fixed-width text table and a JSON document with
 // the same numbers, followed by the diagnostics and a one-line conclusion
-// for every test that crosses its usual threshold.
+// for Ramsey RESET and any test that crosses its usual threshold.
 
 ///|
 /// `x` with exactly `digits` decimals (NaN and infinities as text).
@@ -59,15 +59,28 @@ pub struct Finding {
   pvalue : Double
   /// True when the test flags a problem at the 5% level (or its threshold).
   flagged : Bool
-  /// What to do about it (empty when nothing is flagged).
+  /// Guidance about a flagged result, or the Ramsey RESET verdict.
   advice : String
 }
 
 ///|
+let reset_name : String = "Ramsey RESET"
+
+///|
+fn Finding::conclusion(self : Finding) -> String {
+  if self.flagged || self.name == reset_name {
+    self.advice
+  } else {
+    ""
+  }
+}
+
+///|
 /// Runs the standard battery of diagnostics on a fitted model: Breusch-Pagan,
-/// White, Durbin-Watson with exact bounds, Breusch-Godfrey, Jarque-Bera, VIF,
-/// condition number and Cook's distance. Tests that need an intercept are
-/// skipped for models without one.
+/// White, Durbin-Watson with exact bounds, Breusch-Godfrey, Ramsey RESET,
+/// Jarque-Bera, VIF and Cook's distance. Tests that need an intercept are
+/// skipped for models without one. RESET is skipped if its augmented model
+/// cannot be estimated.
 pub fn Ols::diagnose(
   self : Ols,
   cov~ : CovType = NonRobust,
@@ -117,6 +130,25 @@ pub fn Ols::diagnose(
       flagged: bg.lm_pvalue < 0.05,
       advice: "residual autocorrelation: consider lags or HAC standard errors",
     })
+  }
+  try self.ramsey_reset() catch {
+    _ => ()
+  } noraise {
+    reset => {
+      let (df_num, df_den) = reset.f_df
+      let flagged = reset.f_pvalue < 0.05
+      out.push({
+        name: reset_name,
+        statistic: "F(\{fmt_fixed(df_num, 0)}, \{fmt_fixed(df_den, 0)}) = \{fmt_fixed(reset.fvalue, 3)}",
+        pvalue: reset.f_pvalue,
+        flagged,
+        advice: if flagged {
+          "reject the specified functional form at the 5% level; check for omitted nonlinear terms"
+        } else {
+          "fail to reject the specified functional form at the 5% level"
+        },
+      })
+    }
   }
   let jb = self.jarque_bera()
   out.push({
@@ -282,19 +314,21 @@ pub fn Ols::summary(
     }
     b.write_string("  " + rpad(f.name, 28) + f.statistic + ptext + "\n")
   }
-  let flagged = findings.filter(f => f.flagged)
   b.write_string("\nConclusions\n")
-  if flagged.length() == 0 {
+  if !findings.any(f => f.flagged) {
     b.write_string("  No diagnostic flags a problem at the 5% level.\n")
-  } else {
-    for f in flagged {
-      let ptext = if f.pvalue.is_nan() {
-        ""
-      } else {
-        " (p = \{fmt_fixed(f.pvalue, 4)})"
-      }
-      b.write_string("  - \{f.name}\{ptext}: \{f.advice}\n")
+  }
+  for f in findings {
+    let conclusion = f.conclusion()
+    if conclusion == "" {
+      continue
     }
+    let ptext = if f.pvalue.is_nan() {
+      ""
+    } else {
+      " (p = \{fmt_fixed(f.pvalue, 4)})"
+    }
+    b.write_string("  - \{f.name}\{ptext}: \{conclusion}\n")
   }
   b.to_string()
 }
@@ -330,7 +364,7 @@ pub fn Ols::to_json(
         Json::number(f.pvalue)
       },
       "flagged": Json::boolean(f.flagged),
-      "advice": Json::string(if f.flagged { f.advice } else { "" }),
+      "advice": Json::string(f.conclusion()),
     })
   {
     "dependent": Json::string(y_name),

@@ -1,9 +1,9 @@
 # regdiag
 
 Regression diagnostics for MoonBit: fit OLS or 2SLS and get the tests an econometrics course (or a
-referee) asks for — robust standard errors, heteroskedasticity, autocorrelation, collinearity,
-influential observations and normality — each with a plain conclusion, and every number checked
-against statsmodels.
+referee) asks for — robust standard errors, heteroskedasticity, autocorrelation, functional form,
+collinearity, influential observations and normality — each with a plain conclusion, and every
+number checked against statsmodels.
 
 MoonBit can already fit a linear regression (`moonbitstack/moonstat` has OLS and GLM), but none of
 the 4 375 packages on mooncakes.io (checked 2026-12-10) offers the checks that come after the fit:
@@ -62,6 +62,7 @@ Diagnostics
   White                       LM = 54.949, df = 8, p = 0.0000
   Durbin-Watson               d = 1.9927, 5% bounds 1.845 / 1.868
   Breusch-Godfrey (10 lags)   LM = 12.404, p = 0.2589
+  Ramsey RESET                F(2, 517) = 2.610, p = 0.0745
   Jarque-Bera                 JB = 542.939, skew = 1.549, kurtosis = 6.913, p = 0.0000
   Largest VIF                 14.57 (expersq)
   Cook's distance > 4/n       24 observations: 31, 40, 47, 68, 70, 85, 98, 142, ...
@@ -69,6 +70,7 @@ Diagnostics
 Conclusions
   - Breusch-Pagan (Koenker) (p = 0.0000): heteroskedasticity: use robust standard errors (--robust hc3)
   - White (p = 0.0000): heteroskedasticity (or misspecification): use robust standard errors (--robust hc3)
+  - Ramsey RESET (p = 0.0745): fail to reject the specified functional form at the 5% level
   - Jarque-Bera (p = 0.0000): residuals are not normal: small-sample t/F p-values are approximate
   - Largest VIF: strong collinearity: coefficients of collinear regressors are imprecise
   - Cook's distance > 4/n: influential observations: check them and re-estimate without them
@@ -78,6 +80,9 @@ Re-running with `--robust hc3` switches the table to HC3 standard errors and z s
 heteroskedasticity conclusions to "robust HC3 standard errors are already in use". `--json` prints
 the same content as JSON; `--endog x --instruments z1,z2` fits 2SLS and reports the first-stage F
 (with a warning below 10).
+
+Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
+the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
 
 ## API at a glance
 
@@ -93,6 +98,7 @@ the same content as JSON; `--endog x --instruments z1,z2` fits 2SLS and reports 
 | `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
 | `m.durbin_watson()`, `m.durbin_watson_test(alpha=0.05)` | DW statistic, exact bounds d_L / d_U and the decision |
 | `m.breusch_godfrey(nlags=)` | autocorrelation LM test |
+| `m.ramsey_reset(power=3)` | fitted-value RESET with nonrobust F and Wald χ² forms (`power` from 2 to 10) |
 | `m.vif()`, `m.jarque_bera()` | collinearity and normality |
 | `m.influence()` | leverage, studentised residuals, Cook's D (+ p), DFFITS, DFBETAS |
 | `m.wald_f(idx, cov)` | joint test that chosen coefficients are zero |
@@ -122,7 +128,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`; 143 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`; 160 tests in total.
 
 * **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
   χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as
@@ -136,6 +142,10 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
   with and without intercept), VIF, Jarque-Bera and the full influence tables (leverage, studentised
   residuals, Cook's D, DFFITS, DFBETAS) against statsmodels, within 1e-9. statsmodels computes the
   leave-one-out quantities by refitting n times; regdiag uses closed forms and gets the same numbers.
+* **Ramsey RESET** — F and Wald χ² results against statsmodels 0.15.0 `linear_reset` with
+  `test_type="fitted"`, nonrobust covariance, and powers 2, 3 and 4 on four data sets, including
+  `examples/wage.csv` and a design without an intercept. Statistics and p-values agree within a
+  relative 1e-9.
 * **2SLS** — over-identified, just-identified and weak-instrument designs against statsmodels
   `IV2SLS`, plus the first-stage F against `OLS.f_test`.
 * **Durbin-Watson bounds** — against SciPy (quad + brentq) and the published table, as above.
@@ -186,6 +196,9 @@ bounds and the verification method are the author's, and every result is checked
 * J. P. Imhof (1961), "Computing the distribution of quadratic forms in normal variables",
   *Biometrika* 48.
 * T. S. Breusch (1978); L. G. Godfrey (1978) — LM test for autocorrelation.
+* J. B. Ramsey (1969), “Tests for Specification Errors in Classical Linear Least-Squares Regression
+  Analysis,” *JRSS-B* 31(2), 350–371 — RESET method reference. The regdiag implementation and
+  bundled synthetic test data are MIT-licensed. [Journal article](https://doi.org/10.1111/j.2517-6161.1969.tb00796.x)
 * C. M. Jarque, A. K. Bera (1980), *Economics Letters* 6.
 * R. D. Cook (1977), *Technometrics* 19; D. A. Belsley, E. Kuh, R. E. Welsch (1980),
   *Regression Diagnostics* — influence measures.

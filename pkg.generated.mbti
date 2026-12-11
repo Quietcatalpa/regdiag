@@ -165,6 +165,7 @@ pub fn Ols::jarque_bera(Self) -> JarqueBera
 pub fn Ols::k_constant(Self) -> Int32
 pub fn Ols::llf(Self) -> Double
 pub fn Ols::pvalues(Self, CovType) -> FixedArray[Double]
+pub fn Ols::ramsey_reset(Self, power? : Int32) -> ResetTest raise RegError
 pub fn Ols::rsquared(Self) -> Double
 pub fn Ols::rsquared_adj(Self) -> Double
 pub fn Ols::scale(Self) -> Double
@@ -174,6 +175,15 @@ pub fn Ols::tvalues(Self, CovType) -> FixedArray[Double]
 pub fn Ols::vif(Self) -> FixedArray[Double]
 pub fn Ols::wald_f(Self, Array[Int32], CovType) -> (Double, Double)
 pub fn Ols::white(Self) -> LmTest
+
+pub struct ResetTest {
+  fvalue : Double
+  f_pvalue : Double
+  f_df : (Double, Double)
+  chi2 : Double
+  chi2_pvalue : Double
+  chi2_df : Double
+}
 
 // Type aliases
 

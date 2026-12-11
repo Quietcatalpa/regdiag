@@ -395,6 +395,61 @@ test "golden autocorrelation {name} breusch-godfrey nlags={nlags}" {{
     return len(body)
 
 
+# ---------------------------------------------------------------- specification
+def gen_reset():
+    import pandas as pd
+    import statsmodels
+    from statsmodels.stats.diagnostic import linear_reset
+
+    csv_path = ROOT / "examples" / "wage.csv"
+    example = dict(cols=pd.read_csv(csv_path), y="wage",
+                   x=["educ", "exper", "expersq"], intercept=True)
+    all_datasets = datasets()
+    cases = {name: all_datasets[name] for name in ("small20", "noconst50", "wage1000")}
+    cases["example_wage"] = example
+    csv = "\n".join("    #|" + line for line in csv_path.read_text(encoding="utf-8").splitlines())
+    body = [f"""
+///|
+fn data_example_wage() -> @data.DataFrame raise {{
+  let csv =
+{csv}
+  @data.parse_csv(csv)
+}}
+"""]
+    count = 0
+    for name, ds in cases.items():
+        res, _ = sm_fit(ds)
+        payload = dict(statsmodels=statsmodels.__version__, test_type="fitted",
+                       cov_type="nonrobust", intercept=ds["intercept"], nobs=int(res.nobs), powers={})
+        for power in (2, 3, 4):
+            f = linear_reset(res, power=power, test_type="fitted", use_f=True)
+            wald = linear_reset(res, power=power, test_type="fitted", use_f=False)
+            payload["powers"][power] = dict(
+                fvalue=float(f.fvalue), f_pvalue=float(f.pvalue),
+                f_df_num=float(f.df_num), f_df_den=float(f.df_denom),
+                chi2=float(wald.statistic), chi2_pvalue=float(wald.pvalue),
+                chi2_df=float(wald.df_denom))
+            arg = "" if power == 3 else f"power={power}"
+            body.append(f"""
+///|
+test "golden Ramsey RESET {name} power={power}" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  check_reset(
+    m.ramsey_reset({arg}),
+    {mbt_floats([f.fvalue, f.pvalue, wald.statistic, wald.pvalue])},
+    f_df=({mbt_float(f.df_num)}, {mbt_float(f.df_denom)}),
+    chi2_df={mbt_float(wald.df_denom)},
+  )
+}}
+""")
+            count += 1
+        write_json("reset", name, payload)
+    path = ROOT / "reset_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return count
+
+
 # ---------------------------------------------------------------- collinearity, normality, influence
 def gen_infl():
     import warnings
@@ -600,6 +655,7 @@ def main():
     print(f"{gen_ols()} OLS golden test(s)")
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")
+    print(f"{gen_reset()} Ramsey RESET golden test(s)")
     print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
     print(f"{gen_iv()} 2SLS golden test(s)")
     print(f"{gen_dw_bounds()} Durbin-Watson bound golden test(s)")
