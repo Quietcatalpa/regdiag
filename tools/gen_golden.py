@@ -448,6 +448,85 @@ def example_wage():
                 x=["educ", "exper", "expersq"], intercept=True)
 
 
+# ---------------------------------------------------------------- reviewer quick start
+def gen_quickstart():
+    import pandas as pd
+    import statsmodels
+    from statsmodels.stats.diagnostic import het_breuschpagan, het_white
+
+    folder = ROOT / "examples" / "quickstart"
+    args = (folder / "request.txt").read_text(encoding="utf-8").split()
+    flags = dict(zip(args[::2], args[1::2], strict=True))
+    csv_path = ROOT / flags["--data"]
+    predictors = flags["--x"].split(",")
+    cov = flags["--robust"].upper()
+    ds = dict(cols=pd.read_csv(csv_path), y=flags["--y"], x=predictors, intercept=True)
+    result, _ = sm_fit(ds, cov=cov)
+    intervals = result.model.fit(cov_type=cov, use_t=True).conf_int().to_numpy()
+    pvalues = 2 * st.norm.sf(np.abs(result.tvalues))
+    np.testing.assert_allclose(result.pvalues, pvalues, rtol=1e-9, atol=0)
+    design = result.model.exog
+    values = dict(
+        params=result.params.tolist(),
+        bse=result.bse.tolist(),
+        zvalues=result.tvalues.tolist(),
+        pvalues=pvalues.tolist(),
+        ci_low=intervals[:, 0].tolist(),
+        ci_high=intervals[:, 1].tolist(),
+        rsquared=[result.rsquared],
+        heteroskedasticity_pvalues=[
+            het_breuschpagan(result.resid, design)[1], het_white(result.resid, design)[1],
+        ],
+    )
+    write_json("quickstart", "wage", dict(
+        args=args, nobs=int(result.nobs), statsmodels=statsmodels.__version__,
+        scipy=scipy.__version__, **values,
+    ))
+
+    csv = "\n".join("    #|" + line for line in csv_path.read_text(encoding="utf-8").splitlines())
+    report = (folder / "expected_output.txt").read_text(encoding="utf-8").splitlines()
+    prefixes = (
+        "Included observations:", "Missing values:", "Coefficient covariance:",
+        "const ", *(name + " " for name in predictors), "R-squared ",
+        "  Breusch-Pagan ", "  White ",
+    )
+    report_lines = [next(line for line in report if line.startswith(prefix)) for prefix in prefixes]
+    report_checks = "\n".join("    " + json.dumps(line) + "," for line in report_lines)
+    checks = {
+        "params": "m.params", "bse": "m.bse(cov)", "zvalues": "m.tvalues(cov)",
+        "pvalues": "m.pvalues(cov)", "ci_low": "low", "ci_high": "high",
+        "rsquared": "[m.rsquared()]",
+        "heteroskedasticity_pvalues": "[m.breusch_pagan().lm_pvalue, m.white().lm_pvalue]",
+    }
+    numeric_checks = "\n".join(
+        f'  check_vec("{key}", {expr}, {mbt_floats(values[key])})'
+        for key, expr in checks.items()
+    )
+    body = f"""
+///|
+test "golden reviewer quick start wage report" {{
+  let csv =
+{csv}
+  let df = @data.parse_csv(csv)
+  let (m, cc) = @regdiag.Ols::from_frame(df, "{ds['y']}", {mbt_strings(predictors)})
+  let cov = @regdiag.CovType::{cov}
+  let (low, high) = m.conf_int(cov)
+  assert_eq(m.nobs, {int(result.nobs)})
+{numeric_checks}
+  let report = m.summary(cov~, y_name="{ds['y']}", missing_note=cc.summary(), rows=cc.kept)
+  for line in [
+{report_checks}
+  ] {{
+    assert_true(report.contains("\\n" + line + "\\n"), msg=line)
+  }}
+}}
+"""
+    path = ROOT / "quickstart_golden_gen_test.mbt"
+    path.write_text(HEADER + body, encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return 1
+
+
 # ---------------------------------------------------------------- WLS
 def gen_wls():
     import statsmodels
@@ -865,6 +944,7 @@ def main():
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
     print(f"{gen_wls()} WLS golden test(s)")
+    print(f"{gen_quickstart()} reviewer quick start golden test(s)")
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")
     print(f"{gen_reset()} Ramsey RESET golden test(s)")

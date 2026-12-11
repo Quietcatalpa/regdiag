@@ -5,6 +5,23 @@ referee) asks for — robust standard errors, heteroskedasticity, autocorrelatio
 collinearity, influential observations and normality — each with a plain conclusion, and every
 number checked against statsmodels.
 
+## Quick start for reviewers / 评审快速上手
+
+1. Install MoonBit / 安装 MoonBit。Run `moon version`. Verified with `moon 0.1.20261207`.
+   [MoonBit download / 下载 MoonBit](https://www.moonbitlang.com/download)
+2. Clone the repository / 克隆仓库。
+
+   ```sh
+   git clone https://github.com/Quietcatalpa/regdiag.git
+   cd regdiag
+   ```
+
+3. Run `sh examples/quickstart/run.sh` or, in Windows PowerShell, `.\examples\quickstart\run.ps1`.
+   看到 `OK: output matches expected_output.txt` 即为跑通。
+   [Request and expected results / 需求与预期结果](examples/quickstart/REQUEST.md)
+
+## About regdiag
+
 MoonBit can already fit a linear regression (`moonbitstack/moonstat` has OLS and GLM), but none of
 the 4 375 packages on mooncakes.io (checked 2026-12-10) offers the checks that come after the fit:
 Breusch-Pagan, White, Goldfeld-Quandt, Durbin-Watson, Breusch-Godfrey, HC0–HC3, VIF, Cook's
@@ -331,9 +348,12 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 263 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 264 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
+* **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
+  heteroskedasticity p-values against statsmodels 0.15.0 and SciPy 1.15.3 within a relative 1e-9.
+  The test also checks key lines from the CLI's [expected report](examples/quickstart/expected_output.txt).
 * **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
   χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as
   P(χ²₁ > 300) ≈ 1e-67.
@@ -402,6 +422,8 @@ bounds and the verification method are the author's, and every result is checked
 * statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references
   for square-root weighting, HC covariance on the weighted design and R² (BSD-3-Clause).
   `examples/wage.csv` and the synthetic WLS fixtures are bundled under this project's MIT license.
+* `examples/quickstart/wage.csv` contains the header and the first 30 synthetic records from
+  `examples/wage.csv` (MIT).
 * statsmodels 0.15.0 `LikelihoodModelResults.conf_int` with `use_t=True` and SciPy 1.15.3
   `scipy.stats.t.isf` — references for coefficient confidence bounds (both BSD-3-Clause).
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
