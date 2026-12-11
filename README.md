@@ -359,7 +359,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 275 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 276 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
@@ -371,7 +371,8 @@ The tutorial commands were also run against the bundled `examples/wage.csv`.
 * **OLS** — 6 synthetic data sets (n = 20, a heteroskedastic n = 1 000 wage equation, no intercept,
   a single regressor, a CSV with NA cells, AR(1) errors) × 5 covariance types against statsmodels
   0.15.0: coefficients, standard errors, t/z, p-values, confidence intervals, F, R², AIC, BIC,
-  log-likelihood, condition number — all within a relative 1e-9.
+  log-likelihood, condition number — all within a relative 1e-9. A separate HC3 test checks
+  the exact Wald F and p-value for both orders of a two-coefficient restriction on small20.
 * **WLS** — 4 data sets × 5 covariance types against statsmodels 0.15.0, including
   `examples/wage.csv` with `educ` weights, a missing weight, a design without an intercept, and
   a design with an implicit intercept. Coefficients, covariance matrices, standard errors, t/z,

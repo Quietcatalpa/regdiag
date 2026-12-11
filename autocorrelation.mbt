@@ -20,35 +20,6 @@ pub fn Ols::durbin_watson(self : Ols) -> Double {
 }
 
 ///|
-/// Wald F test that the coefficients at positions `idx` are all zero, with
-/// the given covariance; returns `(F, p-value)` with `F(q, df_resid)`.
-pub fn Ols::wald_f(
-  self : Ols,
-  idx : Array[Int32],
-  cov : CovType,
-) -> (Double, Double) {
-  let q = idx.length()
-  let c = self.cov_params(cov)
-  let v = @linalg.Mat::zeros(q, q)
-  for a in 0..<q {
-    for b in 0..<q {
-      v.set(a, b, c.at(idx[a], idx[b]))
-    }
-  }
-  let vinv = @linalg.spd_inverse(v) catch {
-    _ => return (@double.not_a_number, @double.not_a_number)
-  }
-  let mut w = 0.0
-  for a in 0..<q {
-    for b in 0..<q {
-      w = w + self.params[idx[a]] * vinv.at(a, b) * self.params[idx[b]]
-    }
-  }
-  let f = w / q.to_double()
-  (f, @dist.f_sf(f, q.to_double(), self.df_resid()))
-}
-
-///|
 /// Breusch-Godfrey test for autocorrelation up to order `nlags` (default
 /// `min(10, n / 5)`): residuals are regressed on the regressors and their own
 /// lags 1..nlags (zeros before the sample). LM = `n R^2 ~ chi2(nlags)`; the

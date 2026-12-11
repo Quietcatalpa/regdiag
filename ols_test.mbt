@@ -111,3 +111,10 @@ test "leverages sum to the number of coefficients" {
   inspect(@regdiag.CovType::HC3.label(), content="HC3")
   inspect(@regdiag.CovType::NonRobust.uses_t(), content="true")
 }
+
+///|
+test "Wald F preserves explicit constraint order" {
+  let (m, _) = @regdiag.Ols::from_frame(data_small20(), "y", ["x1", "x2"])
+  assert_eq(m.wald_f([1, 2], HC3), (132.87864135346564, 4.185993372687457e-11))
+  assert_eq(m.wald_f([2, 1], HC3), (132.87864135346567, 4.185993372687457e-11))
+}

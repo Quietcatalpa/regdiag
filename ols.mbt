@@ -419,23 +419,10 @@ pub fn Ols::fvalue(self : Ols, cov : CovType) -> Double {
       idx.push(j)
     }
   }
-  let q = idx.length()
-  let c = self.cov_params(cov)
-  let v = @linalg.Mat::zeros(q, q)
-  for a in 0..<q {
-    for b in 0..<q {
-      v.set(a, b, c.at(idx[a], idx[b]))
-    }
+  match wald_f_statistic(self.params, self.cov_params(cov), idx) {
+    Some(f) => f
+    None => @double.not_a_number
   }
-  let vinv = @linalg.spd_inverse(v) catch { _ => return @double.not_a_number }
-  let rb = FixedArray::makei(q, a => self.params[idx[a]])
-  let mut w = 0.0
-  for a in 0..<q {
-    for b in 0..<q {
-      w = w + rb[a] * vinv.at(a, b) * rb[b]
-    }
-  }
-  w / q.to_double()
 }
 
 ///|
