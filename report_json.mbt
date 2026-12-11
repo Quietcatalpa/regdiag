@@ -29,6 +29,18 @@ fn finding_to_json(f : Finding) -> Json {
 }
 
 ///|
+fn chow_to_json(result : ChowTest, sort_name : String?) -> Json {
+  {
+    "split": Json::number(result.split.to_double()),
+    "sort_by": sort_name.map(Json::string).unwrap_or(Json::null()),
+    "fvalue": Json::number(result.fvalue),
+    "df1": Json::number(result.df1),
+    "df2": Json::number(result.df2),
+    "pvalue": Json::number(result.pvalue),
+  }
+}
+
+///|
 /// The same content as `summary` as a JSON value.
 pub fn Ols::to_json(
   self : Ols,
@@ -36,13 +48,17 @@ pub fn Ols::to_json(
   y_name~ : String = "y",
   gq_sort? : Int32,
   bg_lags? : Int32,
+  chow_break? : Int32,
+  chow_sort? : Int32,
   alpha~ : Double = default_alpha,
 ) -> Json raise RegError {
-  let (findings, gq_result) = self.report_findings(
+  let (findings, gq_result, chow) = self.report_findings(
     cov,
     alpha,
     gq_sort?,
     bg_lags?,
+    chow_break?,
+    chow_sort?,
   )
   let diags = findings.map(finding_to_json)
   let report : Map[String, Json] = {
@@ -77,6 +93,9 @@ pub fn Ols::to_json(
   }
   if bg_lags is Some(lags) {
     report["bg_lags"] = Json::number(lags.to_double())
+  }
+  if chow is Some(result) {
+    report["chow"] = chow_to_json(result, chow_sort.map(i => self.names[i]))
   }
   Json::object(report)
 }

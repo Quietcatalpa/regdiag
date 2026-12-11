@@ -54,6 +54,8 @@ fn run_ols(
   raw_robust : String?,
   gq_sort : Int32?,
   bg_lags : Int32?,
+  chow_break : Int32?,
+  chow_sort : Int32?,
 ) -> String raise {
   let { y, xs, intercept, alpha, format, .. } = request
   let covariance = parse_covariance(raw_robust, request.hac_lags)
@@ -70,7 +72,15 @@ fn run_ols(
   match format {
     Json =>
       m
-      .to_json(cov~, y_name=y, gq_sort?, bg_lags?, alpha?)
+      .to_json(
+        cov~,
+        y_name=y,
+        gq_sort?,
+        bg_lags?,
+        chow_break?,
+        chow_sort?,
+        alpha?,
+      )
       .stringify(indent=JSON_INDENT)
     Text =>
       m.summary(
@@ -80,6 +90,8 @@ fn run_ols(
         rows=cc.kept,
         gq_sort?,
         bg_lags?,
+        chow_break?,
+        chow_sort?,
         alpha?,
       )
   }

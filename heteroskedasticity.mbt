@@ -181,21 +181,7 @@ pub fn Ols::goldfeld_quandt(
   alternative~ : Alternative = Increasing,
 ) -> GqTest raise RegError {
   let n = self.nobs
-  let order = Array::makei(n, i => i)
-  if sort_by is Some(c) {
-    if c < 0 || c >= self.k {
-      raise Shape("sort_by column \{c} is not in 0..<\{self.k}")
-    }
-    // ties keep their original order
-    order.sort_by((a, b) => {
-      let o = self.x.at(a, c).compare(self.x.at(b, c))
-      if o != 0 {
-        o
-      } else {
-        a.compare(b)
-      }
-    })
-  }
+  let order = self.row_order(sort_by)
   let cut = match split {
     Some(s) => s
     None => n / 2
@@ -207,19 +193,10 @@ pub fn Ols::goldfeld_quandt(
       k=self.k,
     )
   }
-  fn sub(lo : Int32, hi : Int32) -> Ols raise RegError {
-    let rows = order[lo:hi]
-    let ys = FixedArray::makei(rows.length(), r => self.y[rows[r]])
-    let xs = @linalg.Mat::zeros(rows.length(), self.k)
-    for r in 0..<rows.length() {
-      for j in 0..<self.k {
-        xs.set(r, j, self.x.at(rows[r], j))
-      }
-    }
-    Ols::fit(ys, xs, self.names)
-  }
-  let m1 = sub(0, cut)
-  let m2 = sub(start2, n)
+  let (y1, x1) = self.subsample(order, 0, cut)
+  let m1 = Ols::fit(y1, x1, self.names)
+  let (y2, x2) = self.subsample(order, start2, n)
+  let m2 = Ols::fit(y2, x2, self.names)
   let fval = m2.scale() / m1.scale()
   let df1 = m1.df_resid()
   let df2 = m2.df_resid()

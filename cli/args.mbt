@@ -5,6 +5,7 @@ pub let usage : String =
   #|               [--alpha A] [--no-intercept] [--json]
   #|               [--weights VAR]   (WLS)
   #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
+  #|               [--chow-break N [--chow-sort VAR]]   (OLS only)
   #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
   #|
   #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
@@ -15,6 +16,9 @@ pub let usage : String =
   #|--weights VAR uses a column of finite, strictly positive WLS weights.
   #|--gq-sort VAR uses a variable from --x.
   #|--bg-lags N takes a positive integer.
+  #|--chow-break N tests for a break after N complete observations.
+  #|Each segment must have more observations than coefficients.
+  #|--chow-sort VAR orders those observations by a variable from --x.
   #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
   #|missing value in any model variable are dropped and reported.
 
@@ -51,7 +55,13 @@ priv enum OutputFormat {
 
 ///|
 priv enum ModelRequest {
-  Ols(raw_robust~ : String?, gq_sort~ : Int32?, bg_lags~ : Int32?)
+  Ols(
+    raw_robust~ : String?,
+    gq_sort~ : Int32?,
+    bg_lags~ : Int32?,
+    chow_break~ : Int32?,
+    chow_sort~ : Int32?,
+  )
   Wls(weight_name~ : String, raw_robust~ : String?)
   Iv(endogenous_names~ : Array[String], raw_instruments~ : String?)
 }
@@ -87,21 +97,23 @@ fn scan_args(argv : Array[String]) -> ScannedArgs raise CliError {
         i = i + 1
       }
       _ => {
+        let missing_value = i + 1 >= argv.length() ||
+          argv[i + 1].has_prefix("--")
         if a == "--weights" &&
-          (
-            i + 1 >= argv.length() ||
-            argv[i + 1].trim().length() == 0 ||
-            argv[i + 1].has_prefix("--")
-          ) {
+          (missing_value || argv[i + 1].trim().length() == 0) {
           raise Usage("--weights requires a column name")
         }
-        if a == "--alpha" &&
-          (i + 1 >= argv.length() || argv[i + 1].has_prefix("--")) {
+        if a == "--alpha" && missing_value {
           raise Usage("--alpha requires a number in (0, 1)")
         }
-        if a == "--hac-lags" &&
-          (i + 1 >= argv.length() || argv[i + 1].has_prefix("--")) {
+        if a == "--hac-lags" && missing_value {
           raise Usage("--hac-lags requires a nonnegative integer")
+        }
+        if a == "--chow-break" && missing_value {
+          raise Usage("--chow-break requires a positive integer")
+        }
+        if a == "--chow-sort" && missing_value {
+          raise Usage("--chow-sort requires a variable from --x")
         }
         if !a.has_prefix("--") || i + 1 >= argv.length() {
           raise Usage("unexpected argument \"\{a}\"\n" + usage)
@@ -168,14 +180,19 @@ fn prepare_model(
   let endog = opts.get("endog")
   let raw_instruments = opts.get("instruments")
   let raw_robust = opts.get("robust")
-  let sort_var = opts.get("gq-sort")
+  let gq_var = opts.get("gq-sort")
   let lag_arg = opts.get("bg-lags")
+  let break_arg = opts.get("chow-break")
+  let chow_var = opts.get("chow-sort")
+  let is_ols = weights is None && endog is None
   if weights is Some(_) && (endog is Some(_) || raw_instruments is Some(_)) {
     raise Usage("--weights cannot be combined with --endog or --instruments")
   }
-  if (weights is Some(_) || endog is Some(_)) &&
-    (sort_var is Some(_) || lag_arg is Some(_)) {
+  if !is_ols && (gq_var is Some(_) || lag_arg is Some(_)) {
     raise Usage("--gq-sort and --bg-lags are only supported for OLS")
+  }
+  if !is_ols && (break_arg is Some(_) || chow_var is Some(_)) {
+    raise Usage("--chow-break and --chow-sort are only supported for OLS")
   }
   if weights is Some(weight_name) {
     return Wls(weight_name~, raw_robust~)
@@ -186,27 +203,46 @@ fn prepare_model(
     }
     return Iv(endogenous_names=list(names), raw_instruments~)
   }
-  let gq_sort = match sort_var {
+  if break_arg is None && chow_var is Some(_) {
+    raise Usage("--chow-sort requires --chow-break")
+  }
+  let gq_sort = parse_sort_column(gq_var, "--gq-sort", xs, intercept)
+  let bg_lags = parse_positive_integer(lag_arg, "--bg-lags")
+  let chow_break = parse_positive_integer(break_arg, "--chow-break")
+  let chow_sort = parse_sort_column(chow_var, "--chow-sort", xs, intercept)
+  Ols(raw_robust~, gq_sort~, bg_lags~, chow_break~, chow_sort~)
+}
+
+///|
+fn parse_sort_column(
+  value : String?,
+  option : String,
+  xs : Array[String],
+  intercept : Bool,
+) -> Int32? raise CliError {
+  match value {
     Some(name) => {
       guard xs.search(name) is Some(j) else {
-        raise Usage("--gq-sort variable \"\{name}\" must be listed in --x")
+        raise Usage("\{option} variable \"\{name}\" must be listed in --x")
       }
       Some(j + (if intercept { 1 } else { 0 }))
     }
     None => None
   }
-  let bg_lags = match lag_arg {
-    Some(arg) => {
-      let msg = "--bg-lags requires a positive integer, got \"\{arg}\""
-      let lags = @string.parse_int(arg[:], radix=10) catch {
-        _ => raise Usage(msg)
-      }
-      if lags < 1 || arg.contains("_") {
-        raise Usage(msg)
-      }
-      Some(lags)
-    }
-    None => None
+}
+
+///|
+fn parse_positive_integer(
+  value : String?,
+  option : String,
+) -> Int32? raise CliError {
+  guard value is Some(arg) else { return None }
+  let msg = "\{option} requires a positive integer, got \"\{arg}\""
+  let parsed = @string.parse_int(arg[:], radix=10) catch {
+    _ => raise Usage(msg)
   }
-  Ols(raw_robust~, gq_sort~, bg_lags~)
+  if parsed < 1 || arg.contains("_") {
+    raise Usage(msg)
+  }
+  Some(parsed)
 }

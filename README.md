@@ -2,7 +2,7 @@
 
 Regression diagnostics for MoonBit: fit OLS, WLS or 2SLS and get the tests an econometrics course (or a
 referee) asks for — robust standard errors, heteroskedasticity, autocorrelation, functional form,
-collinearity, influential observations and normality — each with a plain conclusion, and every
+collinearity, influential observations, normality and structural breaks — each with a plain conclusion, and every
 number checked against statsmodels.
 
 ## Quick start for reviewers / 评审快速上手
@@ -120,6 +120,32 @@ raises a usage error.
 
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
 the coefficient table uses robust standard errors. They omit RESET when the augmented fit is undefined.
+
+### Chow test for a specified break
+
+Use `--chow-break N` to test whether all OLS coefficients are equal before and after a specified
+break. The first segment contains the first `N` complete observations in the fitted row order.
+With `--chow-sort VAR`, the rows are first sorted in ascending order by a variable from `--x`,
+keeping the original order for ties. Each segment needs more observations than coefficients,
+counting the intercept when present, and a full-rank design. The classical F test uses common
+error variance across the two segments, even when the coefficient table uses robust covariance.
+
+```bash
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --chow-break 260 --chow-sort educ
+```
+
+The CLI prints these lines in the report.
+
+```text
+Included observations: 523
+  Chow                        F(4, 515) = 1.289, break after 260 observations, sorted by educ, p = 0.2731
+  - Chow (p = 0.2731): fail to reject equality of the coefficients across the break at the 5% level
+```
+
+The conclusion uses `--alpha`. With `--json`, the top-level `chow` object contains
+`split`, `sort_by` (the variable name or `null` for row order), `fvalue`, `df1`, `df2` and `pvalue`.
+The Chow entry in `diagnostics` contains the conclusion in `advice`.
+The CLI raises a usage error for either Chow option with WLS or 2SLS.
 
 ### Newey–West (HAC) standard errors
 
@@ -340,6 +366,7 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `m.breusch_pagan(robust=true)` | Breusch-Pagan heteroskedasticity LM test (χ² and F forms) |
 | `m.white()` | White heteroskedasticity LM test (χ² and F forms). Raises `RegError` if the auxiliary regression cannot be estimated, including when the full product design leaves no residual degrees of freedom |
 | `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
+| `m.chow(split=, sort_by=)` | Chow F test for equality of all coefficients across a specified break |
 | `m.durbin_watson()`, `m.durbin_watson_test(alpha=0.05)` | DW statistic, exact bounds d_L / d_U and the decision |
 | `m.breusch_godfrey(nlags=)` | autocorrelation LM test |
 | `m.ramsey_reset(power=3)` | fitted-value RESET with nonrobust F and Wald χ² forms (`power` from 2 to 10) |
@@ -362,8 +389,11 @@ Coefficient intervals and p-values use the same distribution, matching statsmode
 `0 < alpha < 1` and raise `RegError::Shape("alpha must be in (0, 1)")` for invalid levels,
 including `NaN`.
 
-All three OLS report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
-column index. When `Ols::from_frame` adds an intercept, it occupies index 0.
+All three OLS report methods accept `gq_sort=`, `bg_lags=`, `chow_break=` and `chow_sort=`.
+`chow_break` takes the same fitted-row count as `m.chow(split=...)`. Both `m.chow(sort_by=...)`
+and the report sort options take zero-based design-matrix column indices. When `Ols::from_frame`
+adds an intercept, it occupies index 0. `chow_sort` requires `chow_break`. Report methods
+propagate errors from the requested Chow test.
 The OLS report methods propagate Durbin-Watson errors when the test applies.
 They report an unestimable White test as unavailable and omit an unestimable
 Breusch-Godfrey test when `bg_lags` is omitted.
@@ -390,7 +420,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 301 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 325 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
@@ -425,6 +455,10 @@ The tutorial commands were also run against the bundled `examples/wage.csv`.
   `test_type="fitted"`, nonrobust covariance, and powers 2, 3 and 4 on four data sets, including
   `examples/wage.csv` and a design without an intercept. Statistics and p-values agree within a
   relative 1e-9.
+* **Chow** — 12 cases across four data sets, including a synthetic coefficient break, a design
+  without an intercept and the bundled wage data with tied sort values. The F statistic and
+  p-value agree within a relative 1e-9 with pooled and separate statsmodels 0.15.0 fits and
+  SciPy 1.15.3 `scipy.stats.f.sf`.
 * **2SLS** — over-identified, just-identified and weak-instrument designs against statsmodels
   `IV2SLS`, plus the first-stage F against `OLS.f_test`.
 * **Coefficient confidence intervals** — 159 fit, covariance and alpha combinations at `0.01`,
@@ -530,6 +564,10 @@ bounds and the verification method are the author's, and every result is checked
   [Bandwidth rule](https://www.statsmodels.org/stable/generated/statsmodels.stats.sandwich_covariance.cov_hac.html)
   [Regression defaults](https://www.statsmodels.org/stable/_modules/statsmodels/regression/linear_model.html#RegressionResults.get_robustcov_results)
 * S. M. Goldfeld, R. E. Quandt (1965), "Some tests for homoscedasticity", *JASA* 60.
+* G. C. Chow (1960), “Tests of Equality Between Sets of Coefficients in Two Linear Regressions,”
+  *Econometrica* 28(3), 591–605. The article is © The Econometric Society.
+  The regdiag implementation and synthetic fixtures are MIT-licensed.
+  [Journal article](https://doi.org/10.2307/1910133)
 * J. Durbin, G. S. Watson (1950, 1951), "Testing for serial correlation in least squares regression"
   I and II, *Biometrika*; N. E. Savin, K. J. White (1977), *Econometrica* 45 — tables.
 * J. P. Imhof (1961), "Computing the distribution of quadratic forms in normal variables",

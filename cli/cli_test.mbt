@@ -67,6 +67,94 @@ test "HAC CLI defaults to the complete-case sample size" {
 }
 
 ///|
+test "Chow CLI opts in to text and JSON diagnostics after listwise deletion" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2"]
+  assert_false(run(args).contains("Chow"))
+  assert_false(run(args + ["--json"]).contains("\"chow\""))
+  let requested = args + ["--chow-break", "4"]
+  let report = run(requested)
+  assert_true(report.contains("F(3, 3)"))
+  assert_true(report.contains("break after 4 observations"))
+  assert_false(report.contains("sorted by"))
+  assert_true(
+    report.contains(
+      "equality of the coefficients across the break at the 5% level",
+    ),
+  )
+  let json = run(requested + ["--json"])
+  assert_true(json.contains("\"chow\": {"))
+  assert_true(json.contains("\"sort_by\": null"))
+  assert_true(json.contains("\"split\": 4"))
+  assert_true(json.contains("\"test\": \"Chow\""))
+}
+
+///|
+test "Chow CLI selects the sort column without an intercept" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x1", "--no-intercept", "--chow-break",
+    "4", "--chow-sort", "x1",
+  ]
+  assert_true(run(args).contains("F(1, 7)"))
+  assert_true(run(args).contains("sorted by x1"))
+  assert_true(run(args + ["--json"]).contains("\"sort_by\": \"x1\""))
+}
+
+///|
+test "Chow CLI validates breakpoint syntax and range" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2"]
+  for value in ["0", "-1", "1.5", "abc", "1_0", "2147483648", ""] {
+    assert_eq(
+      run(args + ["--chow-break", value]),
+      "error: --chow-break requires a positive integer, got \"\{value}\"",
+    )
+  }
+  for tail in [[], ["--json"]] {
+    assert_eq(
+      run(args + ["--chow-break"] + tail),
+      "error: --chow-break requires a positive integer",
+    )
+  }
+  for split in ["3", "6", "2147483647"] {
+    assert_eq(
+      run(args + ["--chow-break", split]),
+      "error: Chow split \{split} must be in 4..=5 so each segment has more than 3 observations",
+    )
+  }
+}
+
+///|
+test "Chow CLI validates sort requests" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1,x2"]
+  assert_eq(
+    run(args + ["--chow-sort", "x1"]),
+    "error: --chow-sort requires --chow-break",
+  )
+  for tail in [[], ["--json"]] {
+    assert_eq(
+      run(args + ["--chow-break", "4", "--chow-sort"] + tail),
+      "error: --chow-sort requires a variable from --x",
+    )
+  }
+  assert_eq(
+    run(args + ["--chow-break", "4", "--chow-sort", "z"]),
+    "error: --chow-sort variable \"z\" must be listed in --x",
+  )
+}
+
+///|
+test "Chow CLI explicitly rejects WLS and 2SLS requests" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1"]
+  for model in [["--weights", "z"], ["--endog", "x2", "--instruments", "z"]] {
+    for option in [["--chow-break", "4"], ["--chow-sort", "x1"]] {
+      assert_eq(
+        run(args + model + option),
+        "error: --chow-break and --chow-sort are only supported for OLS",
+      )
+    }
+  }
+}
+
+///|
 test "HAC CLI reports weighted inference" {
   let args = [
     "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--weights", "z", "--robust",
@@ -250,6 +338,7 @@ test "errors are explained" {
       #|               [--alpha A] [--no-intercept] [--json]
       #|               [--weights VAR]   (WLS)
       #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
+      #|               [--chow-break N [--chow-sort VAR]]   (OLS only)
       #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
       #|
       #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
@@ -260,6 +349,9 @@ test "errors are explained" {
       #|--weights VAR uses a column of finite, strictly positive WLS weights.
       #|--gq-sort VAR uses a variable from --x.
       #|--bg-lags N takes a positive integer.
+      #|--chow-break N tests for a break after N complete observations.
+      #|Each segment must have more observations than coefficients.
+      #|--chow-sort VAR orders those observations by a variable from --x.
       #|Cells that are empty or NA, N/A, NaN, ., NULL are missing; rows with a
       #|missing value in any model variable are dropped and reported.
     ),

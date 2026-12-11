@@ -731,6 +731,69 @@ test "golden Ramsey RESET {name} power={power}" {{
     return count
 
 
+# ---------------------------------------------------------------- Chow test
+def chow_reference(pooled, split, sort_name):
+    import statsmodels.api as sm
+
+    y, X = pooled.model.endog, pooled.model.exog
+    n, k = X.shape
+    sort_by = None if sort_name is None else pooled.model.exog_names.index(sort_name)
+    order = np.arange(n) if sort_by is None else np.argsort(X[:, sort_by], kind="stable")
+    left, right = order[:split], order[split:]
+    ssr_left = float(sm.OLS(y[left], X[left]).fit().ssr)
+    ssr_right = float(sm.OLS(y[right], X[right]).fit().ssr)
+    ssr_pooled = float(pooled.ssr)
+    df2 = n - 2 * k
+    separate_ssr = ssr_left + ssr_right
+    fvalue = ((ssr_pooled - separate_ssr) / k) / (separate_ssr / df2)
+    return dict(split=split, sort_by=sort_name, sort_column=sort_by,
+                ssr_pooled=ssr_pooled, ssr_left=ssr_left, ssr_right=ssr_right,
+                fvalue=fvalue, pvalue=float(st.f.sf(fvalue, k, df2)), df1=k, df2=df2)
+
+
+def gen_chow():
+    import statsmodels
+
+    all_datasets = datasets()
+    small = all_datasets["small20"]
+    break_cols = dict(small["cols"])
+    break_cols["y"] = break_cols["y"].copy()
+    true_break = 10
+    break_cols["y"][true_break:] += 3.0 + 2.0 * break_cols["x1"][true_break:]
+    break_cols["y"] = break_cols["y"].round(4)
+    cases = {
+        "small20": (small, [(4, None), (10, None), (15, "x2")]),
+        "noconst50": (all_datasets["noconst50"], [(2, None), (24, None), (36, "x")]),
+        "example_wage": (example_wage(), [(150, None), (260, "educ"), (340, "exper")]),
+        "chow_break20": (dict(small, cols=break_cols), [(8, None), (10, None), (12, "x1")]),
+    }
+    body = [frame_code("chow_break20", cases["chow_break20"][0])]
+    count = 0
+    for name, (ds, splits) in cases.items():
+        pooled, _ = sm_fit(ds)
+        results = [chow_reference(pooled, split, sort_name) for split, sort_name in splits]
+        write_json("chow", name, dict(statsmodels=statsmodels.__version__, scipy=scipy.__version__,
+                                     intercept=ds["intercept"], nobs=int(pooled.nobs), cases=results))
+        for case in results:
+            split, sort_name, sort_column = case["split"], case["sort_by"], case["sort_column"]
+            sort_arg = "" if sort_column is None else f", sort_by={sort_column}"
+            body.append(f"""
+///|
+test "golden Chow {name} split={split} sort={sort_name or 'row order'}" {{
+  let m = fit_frame(data_{name}(), "{ds['y']}", {mbt_strings(ds['x'])}, {str(ds['intercept']).lower()})
+  let chow = m.chow(split={split}{sort_arg})
+  check_vec("Chow F", [chow.fvalue], [{mbt_float(case['fvalue'])}])
+  check_vec("Chow p-value", [chow.pvalue], [{mbt_float(case['pvalue'])}])
+  assert_eq((chow.df1, chow.df2, chow.split), ({mbt_float(case['df1'])}, {mbt_float(case['df2'])}, {split}))
+}}
+""")
+            count += 1
+    path = ROOT / "chow_golden_gen_test.mbt"
+    path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
+    print("wrote", path.relative_to(ROOT))
+    return count
+
+
 # ---------------------------------------------------------------- report options
 def gen_report_diagnostics():
     from functools import partial
@@ -1017,6 +1080,7 @@ def main():
     print(f"{gen_het()} heteroskedasticity golden test(s)")
     print(f"{gen_auto()} autocorrelation golden test(s)")
     print(f"{gen_reset()} Ramsey RESET golden test(s)")
+    print(f"{gen_chow()} Chow golden test(s)")
     print(f"{gen_report_diagnostics()} report diagnostics golden test(s)")
     print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
     print(f"{gen_iv()} 2SLS golden test(s)")

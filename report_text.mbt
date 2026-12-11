@@ -211,15 +211,25 @@ pub fn Ols::summary(
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
+  chow_break? : Int32,
+  chow_sort? : Int32,
   alpha~ : Double = default_alpha,
 ) -> String raise RegError {
+  let findings = self.diagnose(
+    cov~,
+    rows?,
+    gq_sort?,
+    bg_lags?,
+    chow_break?,
+    chow_sort?,
+    alpha~,
+  )
   let b = StringBuilder()
   write_report_header(b, y_name, "Least Squares", self.nobs, missing_note)
   write_covariance(b, cov)
   let coefficients = self.coefficient_rows(cov, alpha)
   write_coefficient_table(b, coefficients, cov.uses_t(), alpha)
   self.write_fit_statistics(b, cov)
-  let findings = self.diagnose(cov~, rows?, gq_sort?, bg_lags?, alpha~)
   write_diagnostics(b, findings, alpha)
   b.to_string()
 }

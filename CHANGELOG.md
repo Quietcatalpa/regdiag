@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added `Ols::chow(split=, sort_by=)` to test coefficient equality at a specified
+  split. OLS reporting accepts `chow_break=` and `chow_sort=`, and the CLI
+  exposes `--chow-break N` and `--chow-sort VAR` for text and JSON reports.
 - Added `CovType::HAC(maxlags=...)` with an unsigned lag count for OLS and WLS.
   HAC uses the Bartlett kernel and normal coefficient inference without a
   small-sample correction. The CLI accepts `--robust hac` and an optional

@@ -7,7 +7,7 @@ pub struct Finding {
   /// True when the test flags a problem at the requested significance level
   /// or crosses a diagnostic-specific cutoff.
   flagged : Bool
-  /// Guidance about a flagged result, or the Ramsey RESET verdict.
+  /// Guidance about a flagged result, or the Ramsey RESET or Chow verdict.
   advice : String
 }
 
@@ -15,8 +15,11 @@ pub struct Finding {
 let reset_name : String = "Ramsey RESET"
 
 ///|
+let chow_name : String = "Chow"
+
+///|
 fn Finding::conclusion(self : Finding) -> String {
-  if self.flagged || self.name == reset_name {
+  if self.flagged || self.name == reset_name || self.name == chow_name {
     self.advice
   } else {
     ""
@@ -50,7 +53,10 @@ fn unavailable_finding(name : String, e : RegError) -> Finding {
 /// `gq_sort` runs an increasing Goldfeld-Quandt test on the given zero-based
 /// design column (including any intercept). `bg_lags` overrides the default
 /// of `min(10, n / 5)`. Requested tests that cannot be estimated are reported
-/// as unavailable.
+/// as unavailable for Goldfeld-Quandt and Breusch-Godfrey.
+/// `chow_break` requests a Chow test after that many fitted observations.
+/// `chow_sort` optionally orders them by a zero-based design column and
+/// requires `chow_break`. Errors from the requested Chow test are propagated.
 /// `alpha` sets the p-value thresholds and DW bounds. Raises `Shape` unless
 /// `0 < alpha < 1`.
 pub fn Ols::diagnose(
@@ -59,9 +65,19 @@ pub fn Ols::diagnose(
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
+  chow_break? : Int32,
+  chow_sort? : Int32,
   alpha~ : Double = default_alpha,
 ) -> Array[Finding] raise RegError {
-  self.report_findings(cov, alpha, rows?, gq_sort?, bg_lags?).0
+  self.report_findings(
+    cov,
+    alpha,
+    rows?,
+    gq_sort?,
+    bg_lags?,
+    chow_break?,
+    chow_sort?,
+  ).0
 }
 
 ///|
@@ -72,18 +88,61 @@ fn Ols::report_findings(
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
-) -> (Array[Finding], GqTest?) raise RegError {
+  chow_break? : Int32,
+  chow_sort? : Int32,
+) -> (Array[Finding], GqTest?, ChowTest?) raise RegError {
   validate_alpha(alpha)
+  let chow = match chow_break {
+    Some(split) => Some(self.chow(split~, sort_by?=chow_sort))
+    None => {
+      if chow_sort is Some(_) {
+        raise Shape("chow_sort requires chow_break")
+      }
+      None
+    }
+  }
   let level = percentage(alpha)
   let out : Array[Finding] = []
   self.append_bp_and_white(out, cov, alpha)
   let gq_result = self.append_gq_finding(out, cov, alpha, gq_sort)
+  if chow is Some(result) {
+    out.push(
+      chow_finding(result, chow_sort.map(i => self.names[i]), alpha, level),
+    )
+  }
   self.append_serial_correlation(out, alpha, level, bg_lags)
   self.append_reset_finding(out, alpha, level)
   out.push(self.jarque_bera_finding(alpha))
   self.append_vif_finding(out)
   out.push(self.cooks_finding(rows))
-  (out, gq_result)
+  (out, gq_result, chow)
+}
+
+///|
+fn chow_finding(
+  result : ChowTest,
+  sort_name : String?,
+  alpha : Double,
+  level : String,
+) -> Finding {
+  let ordering = match sort_name {
+    Some(name) => ", sorted by \{name}"
+    None => ""
+  }
+  let flagged = result.pvalue < alpha
+  {
+    name: chow_name,
+    statistic: format_f_statistic(result.fvalue, result.df1, result.df2) +
+    ", break after \{result.split} observations" +
+    ordering,
+    pvalue: result.pvalue,
+    flagged,
+    advice: if flagged {
+      "reject equality of the coefficients across the break at the \{level} level"
+    } else {
+      "fail to reject equality of the coefficients across the break at the \{level} level"
+    },
+  }
 }
 
 ///|

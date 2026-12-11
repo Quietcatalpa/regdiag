@@ -35,8 +35,10 @@ pub fn run(
   let frame = read_frame(request.path, read_file)
   try {
     match request.model {
-      Ols(raw_robust~, gq_sort~, bg_lags~) =>
-        run_ols(request, frame, raw_robust, gq_sort, bg_lags)
+      Ols(raw_robust~, gq_sort~, bg_lags~, chow_break~, chow_sort~) =>
+        run_ols(
+          request, frame, raw_robust, gq_sort, bg_lags, chow_break, chow_sort,
+        )
       Wls(weight_name~, raw_robust~) =>
         run_wls(request, frame, weight_name, raw_robust)
       Iv(endogenous_names~, raw_instruments~) =>

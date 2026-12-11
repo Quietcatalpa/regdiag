@@ -90,10 +90,7 @@ pub fn Ols::fit(
   if n <= k {
     raise TooFewObservations(nobs=n, k~)
   }
-  let qr = @linalg.Qr::new(x) catch {
-    @linalg.RankDeficient(j) => raise Collinear(names[j])
-    @linalg.BadShape(msg) => raise Shape(msg)
-  }
+  let qr = regression_qr(x, names)
   let params = qr.solve(y)
   let fitted = x.mul_vec(params) catch { _ => panic() }
   let resid = FixedArray::makei(n, i => y[i] - fitted[i])
@@ -123,6 +120,55 @@ pub fn Ols::fit(
     centered_tss,
     uncentered_tss,
   }
+}
+
+///|
+fn regression_qr(
+  x : @linalg.Mat,
+  names : Array[String],
+) -> @linalg.Qr raise RegError {
+  @linalg.Qr::new(x) catch {
+    @linalg.RankDeficient(j) => raise Collinear(names[j])
+    @linalg.BadShape(msg) => raise Shape(msg)
+  }
+}
+
+///|
+fn Ols::row_order(self : Ols, sort_by : Int32?) -> Array[Int32] raise RegError {
+  let order = Array::makei(self.nobs, i => i)
+  if sort_by is Some(column) {
+    if column < 0 || column >= self.k {
+      raise Shape("sort_by column \{column} is not in 0..<\{self.k}")
+    }
+    order.sort_by((a, b) => {
+      let by_value = self.x.at(a, column).compare(self.x.at(b, column))
+      if by_value == 0 {
+        a.compare(b)
+      } else {
+        by_value
+      }
+    })
+  }
+  order
+}
+
+///|
+fn Ols::subsample(
+  self : Ols,
+  order : Array[Int32],
+  lo : Int32,
+  hi : Int32,
+) -> (FixedArray[Double], @linalg.Mat) {
+  let n = hi - lo
+  let y = FixedArray::makei(n, i => self.y[order[lo + i]])
+  let x = @linalg.Mat::zeros(n, self.k)
+  for i in 0..<n {
+    let row = order[lo + i]
+    for j in 0..<self.k {
+      x.set(i, j, self.x.at(row, j))
+    }
+  }
+  (y, x)
 }
 
 ///|

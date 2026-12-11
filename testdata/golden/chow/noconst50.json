@@ -1,0 +1,44 @@
+{
+ "cases": [
+  {
+   "df1": 1,
+   "df2": 48,
+   "fvalue": 0.03583343816687404,
+   "pvalue": 0.8506580539074111,
+   "sort_by": null,
+   "sort_column": null,
+   "split": 2,
+   "ssr_left": 0.21351264211097876,
+   "ssr_pooled": 51.04362873860464,
+   "ssr_right": 50.7920389240309
+  },
+  {
+   "df1": 1,
+   "df2": 48,
+   "fvalue": 0.03489807375941828,
+   "pvalue": 0.852596754272392,
+   "sort_by": null,
+   "sort_column": null,
+   "split": 24,
+   "ssr_left": 24.096914202226444,
+   "ssr_pooled": 51.04362873860464,
+   "ssr_right": 26.90963057467325
+  },
+  {
+   "df1": 1,
+   "df2": 48,
+   "fvalue": 0.05832341041162631,
+   "pvalue": 0.8101944896383457,
+   "sort_by": "x",
+   "sort_column": 0,
+   "split": 36,
+   "ssr_left": 40.64149158576037,
+   "ssr_pooled": 51.04362873860464,
+   "ssr_right": 10.34019078650109
+  }
+ ],
+ "intercept": false,
+ "nobs": 50,
+ "scipy": "1.15.3",
+ "statsmodels": "0.15.0"
+}
