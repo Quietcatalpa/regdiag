@@ -261,20 +261,34 @@ fn Ols::append_vif_finding(self : Ols, out : Array[Finding]) -> Unit {
 }
 
 ///|
-fn Ols::cooks_finding(self : Ols, rows : Array[Int32]?) -> Finding {
+let cooks_cutoff_numerator : Int32 = 4
+
+///|
+fn Ols::cooks_screen(self : Ols) -> (Int32, Array[Int32]) {
   let n = self.nobs
-  let inf = self.influence()
-  let cooks_cutoff_numerator = 4
+  let residual_sd = self.scale().sqrt()
+  let k = self.k.to_double()
   let cut = cooks_cutoff_numerator.to_double() / n.to_double()
-  let big : Array[Int32] = []
+  let cooks_display_limit = 8
+  let mut count = 0
+  let listed : Array[Int32] = []
   for i in 0..<n {
-    if inf.cooks_d[i] > cut {
-      big.push(i)
+    let h = self.leverage[i]
+    let t = internal_studentized_residual(self.resid[i], h, residual_sd)
+    if cooks_distance_from_internal(t, h, k) > cut {
+      count = count + 1
+      if listed.length() < cooks_display_limit {
+        listed.push(i)
+      }
     }
   }
-  let cooks_display_limit = 8
-  let shown = big.length() > cooks_display_limit
-  let listed = if shown { big[0:cooks_display_limit].to_owned() } else { big }
+  (count, listed)
+}
+
+///|
+fn Ols::cooks_finding(self : Ols, rows : Array[Int32]?) -> Finding {
+  let (count, listed) = self.cooks_screen()
+  let truncated = count > listed.length()
   let row_text = listed
     .map(i => {
       match rows {
@@ -285,14 +299,14 @@ fn Ols::cooks_finding(self : Ols, rows : Array[Int32]?) -> Finding {
     .join(", ")
   {
     name: "Cook's distance > \{cooks_cutoff_numerator}/n",
-    statistic: "\{big.length()} observations" +
-    (if big.length() > 0 {
-      ": \{row_text}\{if shown { ", ..." } else { "" }}"
+    statistic: "\{count} observations" +
+    (if count > 0 {
+      ": \{row_text}\{if truncated { ", ..." } else { "" }}"
     } else {
       ""
     }),
     pvalue: @double.not_a_number,
-    flagged: big.length() > 0,
+    flagged: count > 0,
     advice: "influential observations: check them and re-estimate without them",
   }
 }

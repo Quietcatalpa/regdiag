@@ -27,10 +27,29 @@ pub struct Influence {
 }
 
 ///|
+fn internal_studentized_residual(
+  resid : Double,
+  leverage : Double,
+  residual_sd : Double,
+) -> Double {
+  resid / (residual_sd * (1.0 - leverage).sqrt())
+}
+
+///|
+fn cooks_distance_from_internal(
+  t : Double,
+  leverage : Double,
+  k : Double,
+) -> Double {
+  t * t / k * leverage / (1.0 - leverage)
+}
+
+///|
 /// Influence measures for every observation.
 pub fn Ols::influence(self : Ols) -> Influence {
   let n = self.nobs
   let k = self.k
+  let k_float = k.to_double()
   let s2 = self.scale()
   let s = s2.sqrt()
   let df_loo = (n - k - 1).to_double()
@@ -39,12 +58,14 @@ pub fn Ols::influence(self : Ols) -> Influence {
   let s2_loo = FixedArray::makei(n, i => {
     (self.ssr - e[i] * e[i] / (1.0 - h[i])) / df_loo
   })
-  let internal = FixedArray::makei(n, i => e[i] / (s * (1.0 - h[i]).sqrt()))
+  let internal = FixedArray::makei(n, i => {
+    internal_studentized_residual(e[i], h[i], s)
+  })
   let external = FixedArray::makei(n, i => {
     e[i] / (s2_loo[i].sqrt() * (1.0 - h[i]).sqrt())
   })
   let cooks = FixedArray::makei(n, i => {
-    internal[i] * internal[i] / k.to_double() * h[i] / (1.0 - h[i])
+    cooks_distance_from_internal(internal[i], h[i], k_float)
   })
   let diag = FixedArray::makei(k, j => self.xtx_inv.at(j, j).sqrt())
   let dfbetas = Array::makei(n, i => {
@@ -63,7 +84,7 @@ pub fn Ols::influence(self : Ols) -> Influence {
     student_external: external,
     cooks_d: cooks,
     cooks_pvalue: FixedArray::makei(n, i => {
-      @dist.f_sf(cooks[i], k.to_double(), self.df_resid())
+      @dist.f_sf(cooks[i], k_float, self.df_resid())
     }),
     dffits: FixedArray::makei(n, i => external[i] * (h[i] / (1.0 - h[i])).sqrt()),
     dfbetas,

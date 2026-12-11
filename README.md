@@ -359,7 +359,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 279 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 283 tests in total.
 The tutorial commands were also run against the bundled `examples/wage.csv`.
 
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R² and the two
@@ -403,6 +403,44 @@ python -m pip install -r tools/requirements.txt   # only to regenerate golden da
 python tools/gen_golden.py
 moon test --frozen
 ```
+
+## Cook's distance screening benchmark
+
+The report scans the fitted rows once, counts distances greater than `4/n`, and keeps the first
+eight matching rows for display. The scan takes O(n) time and O(1) extra space.
+`Ols::influence()` provides the complete per-observation diagnostics.
+
+Run `python tools/bench_cooks.py` with Moon and Node on `PATH` after fetching the project
+dependencies. The script stages the source in a temporary module and runs
+`moon run --frozen --release --target js --deny-warn cmd/auditbench`. The same process
+times the former report screen (full `influence()`, collect all matches, then take the first eight)
+and the private screen used by the report. Both cases use a synthetic design without an intercept,
+starting from seed `20261211`. Fitting, correctness checks, other report diagnostics, formatting,
+serialization and I/O are outside the timed loops.
+
+On Windows x64 with Moon 0.1.20261207 and Node 24.15.0, all 11,000 Cook's distance bit patterns
+matched, along with the hit counts and first eight fitted row indices. The benchmark uses
+`performance.now()`, warms up the former and current screens 10 and 200 times, respectively,
+then measures nine groups of 8 and 200 calls, alternating which screen runs first.
+
+| n | k | Hits | Former median (ms/call) | Current median (ms/call) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 8 | 13 | 0.49740000 | 0.00396600 |
+| 10,000 | 24 | 62 | 16.97291250 | 0.03710200 |
+
+Per-group times in execution order (ms/call, rounded to eight decimal places).
+
+| Group | 1,000 former | 1,000 current | 10,000 former | 10,000 current |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.54500000 | 0.00390700 | 17.29897500 | 0.03685400 |
+| 2 | 0.49895000 | 0.00396600 | 16.97291250 | 0.03566900 |
+| 3 | 0.47185000 | 0.00369300 | 16.65088750 | 0.03619550 |
+| 4 | 0.44990000 | 0.00368950 | 16.53651250 | 0.03553700 |
+| 5 | 0.49740000 | 0.00398550 | 16.56612500 | 0.03752850 |
+| 6 | 0.50415000 | 0.00408150 | 16.91608750 | 0.03762800 |
+| 7 | 0.50601250 | 0.00393450 | 17.64696250 | 0.04036800 |
+| 8 | 0.42660000 | 0.00408600 | 18.36387500 | 0.03726450 |
+| 9 | 0.41995000 | 0.00411600 | 21.10252500 | 0.03710200 |
 
 ## Not in scope
 
@@ -460,6 +498,9 @@ bounds and the verification method are the author's, and every result is checked
 * C. M. Jarque, A. K. Bera (1980), *Economics Letters* 6.
 * R. D. Cook (1977), *Technometrics* 19; D. A. Belsley, E. Kuh, R. E. Welsch (1980),
   *Regression Diagnostics* — influence measures.
+* The Cook screening tests use synthetic responses created for regdiag. The benchmark design
+  follows the project's R06 audit protocol and uses a seeded multiplicative congruential
+  generator. The test and benchmark sources are MIT-licensed.
 * C. Lanczos (1964) — log-gamma approximation; continued fractions for the incomplete gamma and
   beta functions as in *Numerical Recipes* (re-implemented, not copied).
 

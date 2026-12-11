@@ -317,6 +317,79 @@ test "report uses the requested level when no diagnostic is flagged" {
 }
 
 ///|
+fn cooks_report_fixture(
+  outliers : Int32,
+  missing~ : Bool = false,
+) -> (@regdiag.Ols, Array[Int32]) raise {
+  let values = ["y"]
+  for i in 0..<48 {
+    if missing && (i == 0 || i == 5) {
+      values.push("NA")
+    }
+    if outliers == 0 {
+      values.push(if i % 2 == 0 { "1" } else { "-1" })
+    } else if i % 3 == 0 && i / 3 < outliers {
+      values.push(if i % 2 == 0 { "10" } else { "-10" })
+    } else {
+      values.push("0")
+    }
+  }
+  let df = @data.parse_csv(values.join("\n"))
+  let (m, cc) = @regdiag.Ols::from_frame(df, "y", [])
+  (m, cc.kept)
+}
+
+///|
+fn check_cooks_report(
+  m : @regdiag.Ols,
+  count : Int32,
+  statistic : String,
+  rows? : Array[Int32],
+) -> Unit raise {
+  let cutoff = 4.0 / m.nobs.to_double()
+  let mut expected_count = 0
+  for distance in m.influence().cooks_d {
+    if distance > cutoff {
+      expected_count = expected_count + 1
+    }
+  }
+  assert_eq(expected_count, count)
+  let name = "Cook's distance > 4/n"
+  let findings = m.diagnose(rows?)
+  guard findings.search_by(f => f.name == name) is Some(i) else {
+    fail("missing Cook's distance finding")
+  }
+  assert_eq(findings[i].statistic, statistic)
+  assert_eq(findings[i].flagged, count > 0)
+  assert_true(findings[i].pvalue.is_nan())
+  assert_true(m.summary(rows?).contains("  \{name}       \{statistic}\n"))
+}
+
+///|
+test "Cook's report lists no rows when none exceed the cutoff" {
+  let (m, _) = cooks_report_fixture(0)
+  check_cooks_report(m, 0, "0 observations")
+}
+
+///|
+test "Cook's report lists exactly eight rows without an ellipsis" {
+  let (m, _) = cooks_report_fixture(8)
+  check_cooks_report(m, 8, "8 observations: 1, 4, 7, 10, 13, 16, 19, 22")
+}
+
+///|
+test "Cook's report truncates the list and uses original rows after dropping missing values" {
+  let (m, kept) = cooks_report_fixture(10, missing=true)
+  check_cooks_report(m, 10, "10 observations: 1, 4, 7, 10, 13, 16, 19, 22, ...")
+  check_cooks_report(
+    m,
+    10,
+    "10 observations: 2, 5, 9, 12, 15, 18, 21, 24, ...",
+    rows=kept,
+  )
+}
+
+///|
 let small_diagnostic_csv : String =
   #|y,x1,x2,x3
   #|1,1,0,0
