@@ -286,6 +286,38 @@ fn data_iv500() -> @data.DataFrame raise {
 }
 
 ///|
+test "golden confidence intervals 2SLS iv500" {
+  let (m, _) = @regdiag.Iv2sls::from_frame(
+    data_iv500(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.01),
+    m.to_json(alpha=0.01),
+    0.01,
+    [0.888449303489983, 0.3655643481436559, 1.851031005737487],
+    [1.114906583343954, 0.613491138182532, 2.161945146088044],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.05),
+    m.to_json(alpha=0.05),
+    0.05,
+    [0.9156428828837044, 0.3953360421828153, 1.8883663846915468],
+    [1.0877130039502325, 0.5837194441433726, 2.1246097671339843],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.1),
+    m.to_json(alpha=0.1),
+    0.1,
+    [0.9295163683715937, 0.4105248174161895, 1.9074139631880935],
+    [1.0738395184623433, 0.5685306689099984, 2.105562188637437],
+  )
+}
+
+///|
 test "golden iv iv500" {
   let (m, _) = @regdiag.Iv2sls::from_frame(
     data_iv500(),
@@ -461,6 +493,38 @@ fn data_iv_just300() -> @data.DataFrame raise {
 }
 
 ///|
+test "golden confidence intervals 2SLS iv_just300" {
+  let (m, _) = @regdiag.Iv2sls::from_frame(
+    data_iv_just300(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1"],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.01),
+    m.to_json(alpha=0.01),
+    0.01,
+    [0.9368315202736573, 0.3078382687994983, 1.725200254037206],
+    [1.2619643315976674, 0.6639383870218307, 2.1420639041526996],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.05),
+    m.to_json(alpha=0.05),
+    0.05,
+    [0.9759919518620873, 0.3507285395829678, 1.7754091529347793],
+    [1.2228039000092372, 0.6210481162383612, 2.0918550052551264],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.1),
+    m.to_json(alpha=0.1),
+    0.1,
+    [0.9959316663263927, 0.3725674141313218, 1.8009745276504294],
+    [1.202864185544932, 0.5992092416900072, 2.0662896305394765],
+  )
+}
+
+///|
 test "golden iv iv_just300" {
   let (m, _) = @regdiag.Iv2sls::from_frame(
     data_iv_just300(),
@@ -614,6 +678,38 @@ fn data_iv_weak200() -> @data.DataFrame raise {
       0.0223, 0.8966, 0.3354, 0.592, 0.7875, -0.2439, 0.591, -0.1468,
     ],
   ])
+}
+
+///|
+test "golden confidence intervals 2SLS iv_weak200" {
+  let (m, _) = @regdiag.Iv2sls::from_frame(
+    data_iv_weak200(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.01),
+    m.to_json(alpha=0.01),
+    0.01,
+    [0.793156592958012, 0.18004273901080417, 1.6183146553345549],
+    [1.1432833646530038, 0.6598567413273073, 2.8803287727549995],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.05),
+    m.to_json(alpha=0.05),
+    0.05,
+    [0.83548766175138, 0.23805326885904665, 1.7708948369759194],
+    [1.1009522958596358, 0.6018462114790648, 2.727748591113635],
+  )
+  check_conf_int(
+    m.conf_int(alpha=0.1),
+    m.to_json(alpha=0.1),
+    0.1,
+    [0.8569887498242341, 0.26751837680395674, 1.8483944139333774],
+    [1.0794512077867817, 0.5723811035341547, 2.650249014156177],
+  )
 }
 
 ///|

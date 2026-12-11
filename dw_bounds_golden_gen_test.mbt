@@ -122,3 +122,17 @@ test "golden dw bounds alpha=0.01" {
     tol=1.0e-8,
   )
 }
+
+///|
+test "golden DW report at alpha=0.95" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  let dw = m.durbin_watson_test(alpha=0.95)
+  check_vec("bounds", [dw.lower, dw.upper], [
+    2.4633186745561897, 2.8996005103287583,
+  ])
+  assert_false(m.diagnose().any(f => f.name == "Durbin-Watson" && f.flagged))
+  assert_true(
+    m.diagnose(alpha=0.95).any(f => f.name == "Durbin-Watson" && f.flagged),
+  )
+  assert_true(m.summary(alpha=0.95).contains("95% bounds 2.463 / 2.900"))
+}

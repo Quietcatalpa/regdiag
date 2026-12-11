@@ -139,12 +139,13 @@ test "errors are explained" {
     content=(
       #|error: --y is required
       #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
-      #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+      #|               [--robust hc0|hc1|hc2|hc3] [--alpha A] [--no-intercept] [--json]
       #|               [--weights VAR]   (WLS)
       #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
       #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
       #|
       #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
+      #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
       #|--weights VAR uses a column of finite, strictly positive WLS weights.
       #|--gq-sort VAR uses a variable from --x.
       #|--bg-lags N takes a positive integer.
@@ -239,6 +240,94 @@ test "WLS CLI rejects incompatible options" {
     assert_eq(
       run(args + [option, value]),
       "error: --gq-sort and --bg-lags are only supported for OLS",
+    )
+  }
+}
+
+///|
+test "OLS CLI applies alpha to confidence intervals and diagnostic conclusions" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--gq-sort", "x2", "--bg-lags",
+    "2",
+  ]
+  let default_report = run(args)
+  assert_eq(default_report, run(args + ["--alpha", "0.05"]))
+  assert_false(default_report.contains("- Goldfeld-Quandt"))
+  assert_false(default_report.contains("- Breusch-Godfrey"))
+  let text = run(args + ["--alpha", "0.1"])
+  assert_true(text.contains("Confidence level: 90%"))
+  assert_true(text.contains("Prob.      CI Lower      CI Upper"))
+  assert_true(text.contains("-1.275335      0.111874"))
+  assert_true(text.contains("10% bounds 0.775 / 1.882"))
+  assert_true(
+    text.contains(
+      "fail to reject the specified functional form at the 10% level",
+    ),
+  )
+  let levels = args + ["--alpha", "0.5"]
+  let flagged = run(levels)
+  assert_true(flagged.contains("\u001b[31m  Goldfeld-Quandt"))
+  assert_true(flagged.contains("- Goldfeld-Quandt"))
+  assert_true(flagged.contains("- Breusch-Godfrey"))
+  assert_true(
+    flagged.contains(": reject the specified functional form at the 50% level"),
+  )
+  let json = run(levels + ["--json"])
+  assert_true(json.contains("\"alpha\": 0.5"))
+  assert_true(json.contains("\"ci_low\":"))
+  assert_true(json.contains("\"ci_high\":"))
+  assert_true(
+    json.contains("reject the specified functional form at the 50% level"),
+  )
+}
+
+///|
+test "WLS CLI accepts scientific notation for alpha with robust covariance" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x1,x2", "--weights", "z", "--robust",
+    "hc3", "--alpha", "1e-2",
+  ]
+  let text = run(args)
+  assert_true(text.contains("Confidence level: 99%"))
+  assert_true(text.contains("-2.823233      1.415049"))
+  let json = run(args + ["--json"])
+  assert_true(json.contains("\"alpha\": 0.01"))
+  assert_true(json.contains("\"ci_low\":"))
+  assert_true(json.contains("\"ci_high\":"))
+}
+
+///|
+test "2SLS CLI reports custom confidence intervals in text and JSON" {
+  let args = [
+    "--data", "d.csv", "--y", "y", "--x", "x2", "--endog", "x1", "--instruments",
+    "z", "--alpha", "0.1",
+  ]
+  let text = run(args)
+  assert_true(text.contains("Confidence level: 90%"))
+  assert_true(text.contains("-1.275308      0.111941"))
+  assert_true(text.contains("First stage"))
+  let json = run(args + ["--json"])
+  assert_true(json.has_prefix("{"))
+  assert_true(json.contains("\"method\": \"2SLS\""))
+  assert_true(json.contains("\"alpha\": 0.1"))
+  assert_true(json.contains("\"ci_low\":"))
+  assert_true(json.contains("\"ci_high\":"))
+  assert_true(json.contains("\"first_stage\":"))
+}
+
+///|
+test "CLI rejects missing and invalid alpha values" {
+  let args = ["--data", "d.csv", "--y", "y", "--x", "x1", "--alpha"]
+  for suffix in [[], ["--json"]] {
+    assert_eq(run(args + suffix), "error: --alpha requires a number in (0, 1)")
+  }
+  for
+    value in [
+      "", "word", "0.1junk", "0", "-0.1", "1", "2", "NaN", "inf", "1e999",
+    ] {
+    assert_eq(
+      run(args + [value]),
+      "error: --alpha requires a number in (0, 1), got \"\{value}\"",
     )
   }
 }

@@ -44,12 +44,13 @@ Method: Least Squares
 Included observations: 523
 Missing values: 3 of 526 rows dropped for missing values (wage: 2, educ: 1)
 Coefficient covariance: nonrobust
+Confidence level: 95%
 
-Variable           Coefficient    Std. Error   t-Statistic     Prob.
-const                -2.620958      0.928654     -2.822320    0.0050
-educ                  0.614569      0.060693     10.125861    0.0000
-exper                 0.178991      0.061310      2.919456    0.0037
-expersq              -0.003451      0.001473     -2.342617    0.0195
+Variable           Coefficient    Std. Error   t-Statistic     Prob.      CI Lower      CI Upper
+const                -2.620958      0.928654     -2.822320    0.0050     -4.445340     -0.796575
+educ                  0.614569      0.060693     10.125861    0.0000      0.495335      0.733803
+exper                 0.178991      0.061310      2.919456    0.0037      0.058545      0.299437
+expersq              -0.003451      0.001473     -2.342617    0.0195     -0.006346     -0.000557
 
 R-squared                   0.184812    Mean dependent var            6.936711
 Adjusted R-squared          0.180100    S.D. dependent var            4.887903
@@ -79,19 +80,23 @@ Conclusions
   - Cook's distance > 4/n: influential observations: check them and re-estimate without them
 ```
 
+* `--alpha A` sets the confidence level to `1 - A` and the OLS diagnostic significance level to `A`.
+  It accepts `0 < A < 1` and defaults to `0.05` (95% confidence intervals).
 * `--gq-sort VAR` runs the one-sided Goldfeld-Quandt test for increasing variance after sorting
   by `VAR`, which must be listed in `--x`. The report shows F, both degrees of freedom, and the
-  p-value. It highlights the test in red and gives a recommendation when p < 0.05.
+  p-value. It highlights the test in red and gives a recommendation when `p < alpha`.
 * `--bg-lags N` uses `N` lags for Breusch-Godfrey. `N` must be a positive integer and leave residual
   degrees of freedom in the auxiliary regression. The default is `min(10, n / 5)` using integer division.
 
-For OLS, `--json` includes `gq` and `bg_lags` when their
+With `--json`, the report includes `alpha` and each coefficient includes `ci_low` and `ci_high`.
+For OLS, the JSON report also includes `gq` and `bg_lags` when their
 respective options are supplied. `gq` contains the sort variable, F statistic, degrees of freedom,
 and p-value, or is `null` if the test cannot be estimated.
 
 Re-running with `--robust hc3` switches the table to HC3 standard errors and z statistics and the
 heteroskedasticity conclusions to "robust HC3 standard errors are already in use".
-`--endog x --instruments z1,z2` fits 2SLS and reports the first-stage F, with a warning below 10.
+`--endog x --instruments z1,z2` fits 2SLS with classical standard errors and reports the first-stage
+F, with a warning below 10. Its JSON report includes `first_stage`.
 
 Reports use the nonrobust Ramsey RESET F test with fitted values squared and cubed, even when
 the coefficient table uses HC standard errors. They omit RESET when the augmented fit is undefined.
@@ -105,7 +110,7 @@ Use `--no-intercept` to skip adding a constant column. The options `--gq-sort` a
 specific to OLS, and `--endog` and `--instruments` select 2SLS.
 
 ```bash
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --weights educ --robust hc3
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --weights educ --robust hc3 --alpha 0.10
 ```
 
 ```text
@@ -115,12 +120,13 @@ Weight variable: educ
 Included observations: 523
 Missing values: 3 of 526 rows dropped for missing values (wage: 2, educ: 1)
 Coefficient covariance: HC3 (heteroskedasticity-robust)
+Confidence level: 90%
 
-Variable           Coefficient    Std. Error   z-Statistic     Prob.
-const                -3.067803      1.089321     -2.816252    0.0049
-educ                  0.640239      0.075693      8.458351    0.0000
-exper                 0.198253      0.065268      3.037538    0.0024
-expersq              -0.003979      0.001568     -2.536647    0.0112
+Variable           Coefficient    Std. Error   z-Statistic     Prob.      CI Lower      CI Upper
+const                -3.067803      1.089321     -2.816252    0.0049     -4.862781     -1.272825
+educ                  0.640239      0.075693      8.458351    0.0000      0.515512      0.764966
+exper                 0.198253      0.065268      3.037538    0.0024      0.090705      0.305800
+expersq              -0.003979      0.001568     -2.536647    0.0112     -0.006563     -0.001394
 
 R-squared                   0.164541
 Adjusted R-squared          0.159711
@@ -148,7 +154,8 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `Ols::from_frame(df, y, xs, intercept=true)` / `Ols::fit(y, X, names)` | the fitted model; perfect collinearity raises `Collinear(name)` |
 | `Wls::from_frame(df, y, xs, weight_name, intercept=true)` / `Wls::fit(y, X, weights, names)` | the weighted fit; wrong weight count raises `WeightLength` and nonpositive or nonfinite weights raise `InvalidWeight` |
 | `m.params`, `m.resid`, `m.fitted`, `m.leverage` | estimates and per-observation values |
-| `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)`, `m.conf_int(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
+| `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3` |
+| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | lower and upper coefficient bounds using Student's t with residual degrees of freedom |
 | `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()`, `condition_number()` | summary statistics |
 | `m.breusch_pagan(robust=true)`, `m.white()` | heteroskedasticity LM tests (χ² and F forms) |
 | `m.goldfeld_quandt(sort_by=, split=, drop=, alternative=)` | Goldfeld-Quandt F test |
@@ -160,17 +167,20 @@ println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
 | `m.wald_f(idx, cov)` | joint test that chosen coefficients are zero |
 | `Iv2sls::from_frame(df, y, exog=, endog=, instruments=)` | 2SLS with first-stage F per endogenous regressor |
 | `dw_critical_bounds(n, k', alpha=0.05)` | Durbin-Watson critical values for any n and k' |
-| `m.summary(cov=, ...)`, `m.to_json(cov=)`, `m.diagnose(cov=)` | text report, JSON, findings with conclusions |
-| `w.summary(cov=, ...)`, `w.to_json(cov=)` | WLS text and JSON reports with the method, weight variable, coefficient inference and weighted fit statistics |
+| `m.summary(cov=, alpha=, ...)`, `m.to_json(cov=, alpha=)`, `m.diagnose(cov=, alpha=)` | OLS text report, JSON, and findings with conclusions |
+| `w.summary(cov=, alpha=, ...)`, `w.to_json(cov=, alpha=)` | WLS text and JSON reports with the weight variable, coefficient inference and weighted fit statistics |
+| `iv.summary(alpha=, ...)`, `iv.to_json(alpha=)` | 2SLS text and JSON reports with coefficient inference and first-stage statistics |
 
 `Wls` uses the same `bse`, `tvalues`, `pvalues`, `conf_int`, `rsquared`, `rsquared_adj`,
 `fvalue` and `f_pvalue` method names as `Ols`. Use `w.cov_params(cov)` for the covariance matrix.
+All coefficient intervals use Student's t with the standard errors from the chosen covariance.
+This corresponds to statsmodels `conf_int(alpha)` on a fit with `use_t=True`.
 
 All three OLS report methods accept `gq_sort=` and `bg_lags=`. `gq_sort` is a zero-based design-matrix
 column index. When `Ols::from_frame` adds an intercept, it occupies index 0.
 
-Thresholds used for conclusions: p < 0.05 for the tests, VIF > 10, Cook's D > 4/n, first-stage
-F < 10; Durbin-Watson uses its exact 5% bounds.
+Conclusions flag tests with `p < alpha` and use the exact Durbin-Watson bounds at `alpha`.
+VIF > 10, Cook's D > 4/n and first-stage F < 10 use their own cutoffs.
 
 ## Exact Durbin-Watson bounds
 
@@ -191,7 +201,7 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
 ## How it is verified
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to
-`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 203 tests in total.
+`testdata/golden/` and to `*_golden_gen_test.mbt`. The test suite has 263 tests in total.
 
 * **Distributions** — 294 values of log-gamma, the incomplete gamma and beta functions, normal, t,
   χ² and F tails from SciPy 1.15.3 agree to a relative 1e-11, including far tails such as
@@ -219,6 +229,9 @@ with an independent SciPy computation to 1e-8 and reproduce the published Savin-
   relative 1e-9.
 * **2SLS** — over-identified, just-identified and weak-instrument designs against statsmodels
   `IV2SLS`, plus the first-stage F against `OLS.f_test`.
+* **Coefficient confidence intervals** — 159 fit, covariance and alpha combinations at `0.01`,
+  `0.05` and `0.10` across OLS, WLS and 2SLS. The API and JSON bounds agree with statsmodels
+  0.15.0 `conf_int(alpha)` with `use_t=True` and SciPy 1.15.3 `t.isf` within a relative 1e-9.
 * **Durbin-Watson bounds** — against SciPy (quad + brentq) and the published table, as above.
 
 ```bash
@@ -258,6 +271,8 @@ bounds and the verification method are the author's, and every result is checked
 * statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references
   for square-root weighting, HC covariance on the weighted design and R² (BSD-3-Clause).
   `examples/wage.csv` and the synthetic WLS fixtures are bundled under this project's MIT license.
+* statsmodels 0.15.0 `LikelihoodModelResults.conf_int` with `use_t=True` and SciPy 1.15.3
+  `scipy.stats.t.isf` — references for coefficient confidence bounds (both BSD-3-Clause).
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
 * J. G. MacKinnon, H. White (1985), "Some heteroskedasticity-consistent covariance matrix estimators
   with improved finite sample properties", *Journal of Econometrics* 29 — HC1–HC3.

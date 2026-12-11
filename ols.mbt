@@ -333,10 +333,18 @@ pub fn Ols::tvalues(self : Ols, cov : CovType) -> FixedArray[Double] {
 }
 
 ///|
-/// Whether inference uses the t distribution (`true`) or the normal. As in
-/// statsmodels, the non-robust covariance uses t, robust ones the normal.
+/// Whether coefficient p-values use Student's t (`true`) or the normal.
 pub fn CovType::uses_t(self : CovType) -> Bool {
   self == NonRobust
+}
+
+///|
+fn coefficient_pvalue(stat : Double, df_resid : Double, use_t : Bool) -> Double {
+  if use_t {
+    @dist.t_two_sided(stat, df_resid)
+  } else {
+    2.0 * @dist.normal_sf(stat.abs())
+  }
 }
 
 ///|
@@ -344,31 +352,37 @@ pub fn CovType::uses_t(self : CovType) -> Bool {
 pub fn Ols::pvalues(self : Ols, cov : CovType) -> FixedArray[Double] {
   let t = self.tvalues(cov)
   FixedArray::makei(self.k, j => {
-    if cov.uses_t() {
-      @dist.t_two_sided(t[j], self.df_resid())
-    } else {
-      2.0 * @dist.normal_sf(t[j].abs())
-    }
+    coefficient_pvalue(t[j], self.df_resid(), cov.uses_t())
   })
 }
 
 ///|
-/// `(lower, upper)` confidence bounds at level `1 - alpha`.
+let default_alpha : Double = 0.05
+
+///|
+fn coefficient_intervals(
+  params : FixedArray[Double],
+  se : FixedArray[Double],
+  df_resid : Double,
+  alpha : Double,
+) -> (FixedArray[Double], FixedArray[Double]) {
+  let q = @dist.t_isf(alpha / 2.0, df_resid)
+  let k = params.length()
+  (
+    FixedArray::makei(k, j => params[j] - q * se[j]),
+    FixedArray::makei(k, j => params[j] + q * se[j]),
+  )
+}
+
+///|
+/// Student's t confidence bounds `(lower, upper)` at level `1 - alpha`,
+/// using the selected covariance's standard errors. Requires `0 < alpha < 1`.
 pub fn Ols::conf_int(
   self : Ols,
   cov : CovType,
-  alpha~ : Double = 0.05,
+  alpha~ : Double = default_alpha,
 ) -> (FixedArray[Double], FixedArray[Double]) {
-  let q = if cov.uses_t() {
-    @dist.t_isf(alpha / 2.0, self.df_resid())
-  } else {
-    @dist.normal_isf(alpha / 2.0)
-  }
-  let se = self.bse(cov)
-  (
-    FixedArray::makei(self.k, j => self.params[j] - q * se[j]),
-    FixedArray::makei(self.k, j => self.params[j] + q * se[j]),
-  )
+  coefficient_intervals(self.params, self.bse(cov), self.df_resid(), alpha)
 }
 
 ///|

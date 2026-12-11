@@ -101,6 +101,36 @@ fn check_coefs(
 }
 
 ///|
+fn check_conf_int(
+  bounds : (FixedArray[Double], FixedArray[Double]),
+  json : Json,
+  alpha : Double,
+  lower : FixedArray[Double],
+  upper : FixedArray[Double],
+) -> Unit raise Error {
+  guard json is Object(report) &&
+    report.get("coefficients") is Some(Array(rows)) else {
+    fail("missing coefficient table")
+  }
+  assert_eq(report.get("alpha"), Some(Json::number(alpha)))
+  for
+    (key, got, want) in [
+      ("ci_low", bounds.0, lower),
+      ("ci_high", bounds.1, upper),
+    ] {
+    assert_eq(got.length(), want.length())
+    assert_eq(rows.length(), want.length())
+    for j in 0..<want.length() {
+      guard rows[j] is Object(row) && row.get(key) is Some(Number(value, ..)) else {
+        fail("missing \{key} at coefficient \{j}")
+      }
+      check_vec("\{key}[\{j}] alpha=\{alpha}", [got[j]], [want[j]])
+      check_vec("JSON \{key}[\{j}] alpha=\{alpha}", [value], [want[j]])
+    }
+  }
+}
+
+///|
 /// `[lm, lm_pvalue, fvalue, f_pvalue]` against statsmodels.
 fn check_lm(t : @regdiag.LmTest, want : FixedArray[Double]) -> Unit raise Error {
   check_vec("lm test", [t.lm, t.lm_pvalue, t.fvalue, t.f_pvalue], want)

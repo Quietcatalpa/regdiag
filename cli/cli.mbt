@@ -9,12 +9,13 @@ pub(all) suberror CliError {
 ///|
 pub let usage : String =
   #|usage: regdiag --data FILE.csv --y NAME --x NAME,NAME,...
-  #|               [--robust hc0|hc1|hc2|hc3] [--no-intercept] [--json]
+  #|               [--robust hc0|hc1|hc2|hc3] [--alpha A] [--no-intercept] [--json]
   #|               [--weights VAR]   (WLS)
   #|               [--gq-sort VAR] [--bg-lags N]   (OLS only)
   #|               [--endog NAME,... --instruments NAME,...]   (2SLS)
   #|
   #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
+  #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
   #|--weights VAR uses a column of finite, strictly positive WLS weights.
   #|--gq-sort VAR uses a variable from --x.
   #|--bg-lags N takes a positive integer.
@@ -31,58 +32,13 @@ fn list(s : String) -> Array[String] {
 }
 
 ///|
-fn iv_summary(m : @regdiag.Iv2sls, y : String, note : String) -> String {
-  let b = StringBuilder()
-  b.write_string("Dependent Variable: \{y}\nMethod: Two-Stage Least Squares\n")
-  b.write_string("Included observations: \{m.nobs}\n")
-  if note != "" {
-    b.write_string("Missing values: \{note}\n")
+fn parse_alpha(arg : String) -> Double raise CliError {
+  let msg = "--alpha requires a number in (0, 1), got \"\{arg}\""
+  let alpha = @string.parse_double(arg) catch { _ => raise Usage(msg) }
+  if !(alpha > 0.0 && alpha < 1.0) {
+    raise Usage(msg)
   }
-  b.write_string(
-    "\nVariable           Coefficient    Std. Error   t-Statistic     Prob.\n",
-  )
-  let se = m.bse()
-  let t = m.tvalues()
-  let p = m.pvalues()
-  for j in 0..<m.k {
-    let name = m.names[j]
-    let pad = if name.length() < 16 {
-      " ".repeat(16 - name.length())
-    } else {
-      ""
-    }
-    let col = (s : String, w : Int32) => {
-      if s.length() < w {
-        " ".repeat(w - s.length()) + s
-      } else {
-        s
-      }
-    }
-    b.write_string(
-      name +
-      pad +
-      col(@regdiag.fmt_fixed(m.params[j], 6), 14) +
-      col(@regdiag.fmt_fixed(se[j], 6), 14) +
-      col(@regdiag.fmt_fixed(t[j], 6), 14) +
-      col(@regdiag.fmt_fixed(p[j], 4), 10) +
-      "\n",
-    )
-  }
-  b.write_string(
-    "\nR-squared (structural residuals)  \{@regdiag.fmt_fixed(m.rsquared(), 6)}\n",
-  )
-  b.write_string("\nFirst stage\n")
-  for fs in m.first_stage {
-    b.write_string(
-      "  \{fs.variable}: R-squared = \{@regdiag.fmt_fixed(fs.rsquared, 4)}, F(\{@regdiag.fmt_fixed(fs.df_num, 0)}, \{@regdiag.fmt_fixed(fs.df_den, 0)}) = \{@regdiag.fmt_fixed(fs.fvalue, 3)}, p = \{@regdiag.fmt_fixed(fs.f_pvalue, 4)}\n",
-    )
-    if fs.fvalue < 10.0 {
-      b.write_string(
-        "  - weak instruments for \{fs.variable} (F < 10): 2SLS estimates may be biased towards OLS and its tests unreliable\n",
-      )
-    }
-  }
-  b.to_string()
+  alpha
 }
 
 ///|
@@ -128,6 +84,10 @@ pub fn run(
       ) {
       raise Usage("--weights requires a column name")
     }
+    if a == "--alpha" &&
+      (i + 1 >= argv.length() || argv[i + 1].has_prefix("--")) {
+      raise Usage("--alpha requires a number in (0, 1)")
+    }
     if !a.has_prefix("--") || i + 1 >= argv.length() {
       raise Usage("unexpected argument \"\{a}\"\n" + usage)
     }
@@ -146,6 +106,10 @@ pub fn run(
   let intercept = !flags.contains("--no-intercept")
   let endog = opts.get("endog")
   let weights = opts.get("weights")
+  let alpha = match opts.get("alpha") {
+    Some(arg) => Some(parse_alpha(arg))
+    None => None
+  }
   let sort_var = opts.get("gq-sort")
   let lag_arg = opts.get("bg-lags")
   if weights is Some(_) {
@@ -207,7 +171,11 @@ pub fn run(
     ) catch {
       e => raise Usage(model_error(e))
     }
-    return iv_summary(m, y, cc.summary())
+    return if flags.contains("--json") {
+      m.to_json(y_name=y, alpha?).stringify(indent=2)
+    } else {
+      m.summary(y_name=y, missing_note=cc.summary(), alpha?)
+    }
   }
   let cov = match opts.get("robust").map(s => s.to_lower()) {
     None => @regdiag.CovType::NonRobust
@@ -227,9 +195,9 @@ pub fn run(
       e => raise Usage(model_error(e))
     }
     return if flags.contains("--json") {
-      m.to_json(cov~, y_name=y).stringify(indent=2)
+      m.to_json(cov~, y_name=y, alpha?).stringify(indent=2)
     } else {
-      m.summary(cov~, y_name=y, missing_note=cc.summary())
+      m.summary(cov~, y_name=y, missing_note=cc.summary(), alpha?)
     }
   }
   let (m, cc) = @regdiag.Ols::from_frame(df, y, xs, intercept~) catch {
@@ -244,7 +212,7 @@ pub fn run(
     }
   }
   if flags.contains("--json") {
-    m.to_json(cov~, y_name=y, gq_sort?, bg_lags?).stringify(indent=2)
+    m.to_json(cov~, y_name=y, gq_sort?, bg_lags?, alpha?).stringify(indent=2)
   } else {
     m.summary(
       cov~,
@@ -253,6 +221,7 @@ pub fn run(
       rows=cc.kept,
       gq_sort?,
       bg_lags?,
+      alpha?,
     )
   }
 }

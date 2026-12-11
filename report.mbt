@@ -52,12 +52,24 @@ fn lpad(s : String, w : Int32) -> String {
 }
 
 ///|
+fn percentage(fraction : Double) -> String {
+  let pct = 100.0 * fraction
+  let text = if pct < 1.0e-8 || pct > 99.99999999 {
+    pct.to_string()
+  } else {
+    fmt_fixed(pct, 8).trim_end(chars="0").trim_end(chars=".").to_owned()
+  }
+  text + "%"
+}
+
+///|
 /// One diagnostic with its verdict.
 pub struct Finding {
   name : String
   statistic : String
   pvalue : Double
-  /// True when the test flags a problem at the 5% level (or its threshold).
+  /// True when the test flags a problem at the requested significance level
+  /// or crosses a diagnostic-specific cutoff.
   flagged : Bool
   /// Guidance about a flagged result, or the Ramsey RESET verdict.
   advice : String
@@ -99,24 +111,28 @@ fn unavailable(e : RegError) -> String {
 /// design column (including any intercept). `bg_lags` overrides the default
 /// of `min(10, n / 5)`. Requested tests that cannot be estimated are reported
 /// as unavailable.
+/// `alpha` (between 0 and 1) sets the p-value thresholds and DW bounds.
 pub fn Ols::diagnose(
   self : Ols,
   cov~ : CovType = NonRobust,
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
+  alpha~ : Double = default_alpha,
 ) -> Array[Finding] {
-  self.report_findings(cov, rows?, gq_sort?, bg_lags?).0
+  self.report_findings(cov, alpha, rows?, gq_sort?, bg_lags?).0
 }
 
 ///|
 fn Ols::report_findings(
   self : Ols,
   cov : CovType,
+  alpha : Double,
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
 ) -> (Array[Finding], GqTest?) {
+  let level = percentage(alpha)
   let robust_note = if cov.uses_t() {
     "use robust standard errors (--robust hc3)"
   } else {
@@ -130,7 +146,7 @@ fn Ols::report_findings(
       name: "Breusch-Pagan (Koenker)",
       statistic: "LM = \{fmt_fixed(bp.lm, 3)}, df = \{fmt_fixed(bp.lm_df, 0)}",
       pvalue: bp.lm_pvalue,
-      flagged: bp.lm_pvalue < 0.05,
+      flagged: bp.lm_pvalue < alpha,
       advice: "heteroskedasticity: " + robust_note,
     })
     let w = self.white()
@@ -138,7 +154,7 @@ fn Ols::report_findings(
       name: "White",
       statistic: "LM = \{fmt_fixed(w.lm, 3)}, df = \{fmt_fixed(w.lm_df, 0)}",
       pvalue: w.lm_pvalue,
-      flagged: w.lm_pvalue < 0.05,
+      flagged: w.lm_pvalue < alpha,
       advice: "heteroskedasticity (or misspecification): " + robust_note,
     })
   }
@@ -167,7 +183,7 @@ fn Ols::report_findings(
           name,
           statistic: "F(\{fmt_fixed(gq.df1, 0)}, \{fmt_fixed(gq.df2, 0)}) = \{fmt_fixed(gq.fvalue, 3)}",
           pvalue: gq.pvalue,
-          flagged: gq.pvalue < 0.05,
+          flagged: gq.pvalue < alpha,
           advice: "residual variance increases with \{variable}, indicating heteroskedasticity. " +
           recommendation,
         })
@@ -175,14 +191,18 @@ fn Ols::report_findings(
     }
   }
   if self.has_intercept && self.k > 1 && n - self.k >= 3 {
-    let dw = self.durbin_watson_test() catch { _ => panic() }
-    out.push({
-      name: "Durbin-Watson",
-      statistic: "d = \{fmt_fixed(dw.statistic, 4)}, 5% bounds \{fmt_fixed(dw.lower, 3)} / \{fmt_fixed(dw.upper, 3)}",
-      pvalue: @double.not_a_number,
-      flagged: dw.decision == "positive autocorrelation",
-      advice: "positive first-order autocorrelation (\{dw.decision}); standard errors are too small",
-    })
+    try self.durbin_watson_test(alpha~) catch {
+      _ => ()
+    } noraise {
+      dw =>
+        out.push({
+          name: "Durbin-Watson",
+          statistic: "d = \{fmt_fixed(dw.statistic, 4)}, \{level} bounds \{fmt_fixed(dw.lower, 3)} / \{fmt_fixed(dw.upper, 3)}",
+          pvalue: @double.not_a_number,
+          flagged: dw.decision == "positive autocorrelation",
+          advice: "positive first-order autocorrelation (\{dw.decision}); standard errors are too small",
+        })
+    }
   }
   if bg_lags is Some(_) || n / 5 >= 1 {
     try self.breusch_godfrey(nlags?=bg_lags) catch {
@@ -205,7 +225,7 @@ fn Ols::report_findings(
           statistic: "LM = \{fmt_fixed(bg.lm, 3)}" +
           (if bg_lags is Some(lags) { ", lags = \{lags}" } else { "" }),
           pvalue: bg.lm_pvalue,
-          flagged: bg.lm_pvalue < 0.05,
+          flagged: bg.lm_pvalue < alpha,
           advice: "residual autocorrelation: consider lags or HAC standard errors",
         })
     }
@@ -215,16 +235,16 @@ fn Ols::report_findings(
   } noraise {
     reset => {
       let (df_num, df_den) = reset.f_df
-      let flagged = reset.f_pvalue < 0.05
+      let flagged = reset.f_pvalue < alpha
       out.push({
         name: reset_name,
         statistic: "F(\{fmt_fixed(df_num, 0)}, \{fmt_fixed(df_den, 0)}) = \{fmt_fixed(reset.fvalue, 3)}",
         pvalue: reset.f_pvalue,
         flagged,
         advice: if flagged {
-          "reject the specified functional form at the 5% level; check for omitted nonlinear terms"
+          "reject the specified functional form at the \{level} level; check for omitted nonlinear terms"
         } else {
-          "fail to reject the specified functional form at the 5% level"
+          "fail to reject the specified functional form at the \{level} level"
         },
       })
     }
@@ -234,7 +254,7 @@ fn Ols::report_findings(
     name: "Jarque-Bera",
     statistic: "JB = \{fmt_fixed(jb.statistic, 3)}, skew = \{fmt_fixed(jb.skew, 3)}, kurtosis = \{fmt_fixed(jb.kurtosis, 3)}",
     pvalue: jb.pvalue,
-    flagged: jb.pvalue < 0.05,
+    flagged: jb.pvalue < alpha,
     advice: "residuals are not normal: small-sample t/F p-values are approximate",
   })
   if self.k > 1 {
@@ -291,33 +311,91 @@ fn Ols::report_findings(
 }
 
 ///|
-fn Ols::write_coefficient_table(
+priv struct Coefficient {
+  name : String
+  estimate : Double
+  se : Double
+  stat : Double
+  pvalue : Double
+  lower : Double
+  upper : Double
+}
+
+///|
+fn coefficient_rows(
+  names : Array[String],
+  params : FixedArray[Double],
+  se : FixedArray[Double],
+  df_resid : Double,
+  use_t : Bool,
+  alpha : Double,
+) -> Array[Coefficient] {
+  let (lo, hi) = coefficient_intervals(params, se, df_resid, alpha)
+  Array::makei(params.length(), j => {
+    let stat = params[j] / se[j]
+    {
+      name: names[j],
+      estimate: params[j],
+      se: se[j],
+      stat,
+      pvalue: coefficient_pvalue(stat, df_resid, use_t),
+      lower: lo[j],
+      upper: hi[j],
+    }
+  })
+}
+
+///|
+fn Ols::coefficient_rows(
   self : Ols,
-  b : StringBuilder,
   cov : CovType,
-) -> Unit {
-  let stat_label = if cov.uses_t() { "t-Statistic" } else { "z-Statistic" }
-  b.write_string(
-    "Coefficient covariance: \{cov.label()}\{if cov.uses_t() { "" } else { " (heteroskedasticity-robust)" }}\n\n",
+  alpha : Double,
+) -> Array[Coefficient] {
+  coefficient_rows(
+    self.names,
+    self.params,
+    self.bse(cov),
+    self.df_resid(),
+    cov.uses_t(),
+    alpha,
   )
+}
+
+///|
+fn write_covariance(b : StringBuilder, cov : CovType) -> Unit {
+  b.write_string(
+    "Coefficient covariance: \{cov.label()}\{if cov.uses_t() { "" } else { " (heteroskedasticity-robust)" }}\n",
+  )
+}
+
+///|
+fn write_coefficient_table(
+  b : StringBuilder,
+  coefficients : Array[Coefficient],
+  use_t : Bool,
+  alpha : Double,
+) -> Unit {
+  let stat_label = if use_t { "t-Statistic" } else { "z-Statistic" }
+  b.write_string("Confidence level: \{percentage(1.0 - alpha)}\n\n")
   b.write_string(
     rpad("Variable", 16) +
     lpad("Coefficient", 14) +
     lpad("Std. Error", 14) +
     lpad(stat_label, 14) +
     lpad("Prob.", 10) +
+    lpad("CI Lower", 14) +
+    lpad("CI Upper", 14) +
     "\n",
   )
-  let se = self.bse(cov)
-  let t = self.tvalues(cov)
-  let p = self.pvalues(cov)
-  for j in 0..<self.k {
+  for c in coefficients {
     b.write_string(
-      rpad(self.names[j], 16) +
-      lpad(fmt_fixed(self.params[j], 6), 14) +
-      lpad(fmt_fixed(se[j], 6), 14) +
-      lpad(fmt_fixed(t[j], 6), 14) +
-      lpad(fmt_fixed(p[j], 4), 10) +
+      rpad(c.name, 16) +
+      lpad(fmt_fixed(c.estimate, 6), 14) +
+      lpad(fmt_fixed(c.se, 6), 14) +
+      lpad(fmt_fixed(c.stat, 6), 14) +
+      lpad(fmt_fixed(c.pvalue, 4), 10) +
+      lpad(fmt_fixed(c.lower, 6), 14) +
+      lpad(fmt_fixed(c.upper, 6), 14) +
       "\n",
     )
   }
@@ -325,7 +403,7 @@ fn Ols::write_coefficient_table(
 
 ///|
 /// EViews-style text report for the given covariance type, with the
-/// diagnostics below the table.
+/// diagnostics below the table. `alpha` controls confidence and significance.
 pub fn Ols::summary(
   self : Ols,
   cov~ : CovType = NonRobust,
@@ -334,6 +412,7 @@ pub fn Ols::summary(
   rows? : Array[Int32],
   gq_sort? : Int32,
   bg_lags? : Int32,
+  alpha~ : Double = default_alpha,
 ) -> String {
   let b = StringBuilder()
   b.write_string("Dependent Variable: \{y_name}\n")
@@ -342,7 +421,13 @@ pub fn Ols::summary(
   if missing_note != "" {
     b.write_string("Missing values: \{missing_note}\n")
   }
-  self.write_coefficient_table(b, cov)
+  write_covariance(b, cov)
+  write_coefficient_table(
+    b,
+    self.coefficient_rows(cov, alpha),
+    cov.uses_t(),
+    alpha,
+  )
   let mut ybar = 0.0
   for v in self.y {
     ybar = ybar + v
@@ -395,7 +480,7 @@ pub fn Ols::summary(
   }
   row("Condition number", fmt_fixed(self.condition_number(), 2), "", "")
   b.write_string("\nDiagnostics\n")
-  let findings = self.diagnose(cov~, rows?, gq_sort?, bg_lags?)
+  let findings = self.diagnose(cov~, rows?, gq_sort?, bg_lags?, alpha~)
   for f in findings {
     let ptext = if f.pvalue.is_nan() {
       ""
@@ -414,7 +499,9 @@ pub fn Ols::summary(
   }
   b.write_string("\nConclusions\n")
   if !findings.any(f => f.flagged) {
-    b.write_string("  No diagnostic flags a problem at the 5% level.\n")
+    b.write_string(
+      "  No diagnostic flags a problem at the \{percentage(alpha)} level.\n",
+    )
   }
   for f in findings {
     let conclusion = f.conclusion()
@@ -432,20 +519,18 @@ pub fn Ols::summary(
 }
 
 ///|
-fn Ols::json_coefficients(self : Ols, cov : CovType) -> Array[Json] {
-  let se = self.bse(cov)
-  let t = self.tvalues(cov)
-  let p = self.pvalues(cov)
-  let (lo, hi) = self.conf_int(cov)
-  Array::makei(self.k, j => {
-    "name": Json::string(self.names[j]),
-    "coef": Json::number(self.params[j]),
-    "std_err": Json::number(se[j]),
-    "stat": Json::number(t[j]),
-    "pvalue": Json::number(p[j]),
-    "ci_low": Json::number(lo[j]),
-    "ci_high": Json::number(hi[j]),
-  })
+fn json_coefficients(coefficients : Array[Coefficient]) -> Json {
+  Json::array(
+    coefficients.map(c => {
+      "name": Json::string(c.name),
+      "coef": Json::number(c.estimate),
+      "std_err": Json::number(c.se),
+      "stat": Json::number(c.stat),
+      "pvalue": Json::number(c.pvalue),
+      "ci_low": Json::number(c.lower),
+      "ci_high": Json::number(c.upper),
+    }),
+  )
 }
 
 ///|
@@ -456,8 +541,14 @@ pub fn Ols::to_json(
   y_name~ : String = "y",
   gq_sort? : Int32,
   bg_lags? : Int32,
+  alpha~ : Double = default_alpha,
 ) -> Json {
-  let (findings, gq_result) = self.report_findings(cov, gq_sort?, bg_lags?)
+  let (findings, gq_result) = self.report_findings(
+    cov,
+    alpha,
+    gq_sort?,
+    bg_lags?,
+  )
   let diags : Array[Json] = findings.map(f => {
     "test": Json::string(f.name),
     "statistic": Json::string(f.statistic),
@@ -473,7 +564,8 @@ pub fn Ols::to_json(
     "dependent": Json::string(y_name),
     "nobs": Json::number(self.nobs.to_double()),
     "covariance": Json::string(cov.label()),
-    "coefficients": Json::array(self.json_coefficients(cov)),
+    "alpha": Json::number(alpha),
+    "coefficients": json_coefficients(self.coefficient_rows(cov, alpha)),
     "rsquared": Json::number(self.rsquared()),
     "rsquared_adj": Json::number(self.rsquared_adj()),
     "fvalue": Json::number(self.fvalue(cov)),
@@ -511,6 +603,7 @@ pub fn Wls::summary(
   cov~ : CovType = NonRobust,
   y_name~ : String = "y",
   missing_note~ : String = "",
+  alpha~ : Double = default_alpha,
 ) -> String {
   let b = StringBuilder()
   b.write_string("Dependent Variable: \{y_name}\n")
@@ -520,7 +613,13 @@ pub fn Wls::summary(
   if missing_note != "" {
     b.write_string("Missing values: \{missing_note}\n")
   }
-  self.weighted.write_coefficient_table(b, cov)
+  write_covariance(b, cov)
+  write_coefficient_table(
+    b,
+    self.weighted.coefficient_rows(cov, alpha),
+    cov.uses_t(),
+    alpha,
+  )
   b.write_string("\n")
   for
     (label, value, digits) in [
@@ -540,6 +639,7 @@ pub fn Wls::to_json(
   self : Wls,
   cov~ : CovType = NonRobust,
   y_name~ : String = "y",
+  alpha~ : Double = default_alpha,
 ) -> Json {
   let statistic = (value : Double) => {
     if value.is_nan() || value.is_inf() {
@@ -554,10 +654,95 @@ pub fn Wls::to_json(
     "weight_variable": Json::string(self.weight_name),
     "nobs": Json::number(self.nobs.to_double()),
     "covariance": Json::string(cov.label()),
-    "coefficients": Json::array(self.weighted.json_coefficients(cov)),
+    "alpha": Json::number(alpha),
+    "coefficients": json_coefficients(
+      self.weighted.coefficient_rows(cov, alpha),
+    ),
     "rsquared": statistic(self.rsquared()),
     "rsquared_adj": statistic(self.rsquared_adj()),
     "fvalue": statistic(self.fvalue(cov)),
     "f_pvalue": statistic(self.f_pvalue(cov)),
+  }
+}
+
+///|
+fn Iv2sls::coefficient_rows(
+  self : Iv2sls,
+  alpha : Double,
+) -> Array[Coefficient] {
+  coefficient_rows(
+    self.names,
+    self.params,
+    self.bse(),
+    self.df_resid(),
+    true,
+    alpha,
+  )
+}
+
+///|
+fn FirstStage::is_weak(self : FirstStage) -> Bool {
+  self.fvalue < 10.0
+}
+
+///|
+/// Two-stage least-squares coefficient and first-stage report.
+pub fn Iv2sls::summary(
+  self : Iv2sls,
+  y_name~ : String = "y",
+  missing_note~ : String = "",
+  alpha~ : Double = default_alpha,
+) -> String {
+  let b = StringBuilder()
+  b.write_string(
+    "Dependent Variable: \{y_name}\nMethod: Two-Stage Least Squares\n",
+  )
+  b.write_string("Included observations: \{self.nobs}\n")
+  if missing_note != "" {
+    b.write_string("Missing values: \{missing_note}\n")
+  }
+  write_coefficient_table(b, self.coefficient_rows(alpha), true, alpha)
+  b.write_string(
+    "\nR-squared (structural residuals)  \{fmt_fixed(self.rsquared(), 6)}\n",
+  )
+  b.write_string("\nFirst stage\n")
+  for fs in self.first_stage {
+    b.write_string(
+      "  \{fs.variable}: R-squared = \{fmt_fixed(fs.rsquared, 4)}, F(\{fmt_fixed(fs.df_num, 0)}, \{fmt_fixed(fs.df_den, 0)}) = \{fmt_fixed(fs.fvalue, 3)}, p = \{fmt_fixed(fs.f_pvalue, 4)}\n",
+    )
+    if fs.is_weak() {
+      b.write_string(
+        "  - weak instruments for \{fs.variable} (F < 10): 2SLS estimates may be biased towards OLS and its tests unreliable\n",
+      )
+    }
+  }
+  b.to_string()
+}
+
+///|
+/// Two-stage least-squares coefficient and first-stage report as JSON.
+pub fn Iv2sls::to_json(
+  self : Iv2sls,
+  y_name~ : String = "y",
+  alpha~ : Double = default_alpha,
+) -> Json {
+  let first_stage : Array[Json] = self.first_stage.map(fs => {
+    "variable": Json::string(fs.variable),
+    "rsquared": Json::number(fs.rsquared),
+    "fvalue": Json::number(fs.fvalue),
+    "f_pvalue": Json::number(fs.f_pvalue),
+    "df_num": Json::number(fs.df_num),
+    "df_den": Json::number(fs.df_den),
+    "weak_instruments": Json::boolean(fs.is_weak()),
+  })
+  {
+    "dependent": Json::string(y_name),
+    "method": Json::string("2SLS"),
+    "nobs": Json::number(self.nobs.to_double()),
+    "covariance": Json::string("nonrobust"),
+    "alpha": Json::number(alpha),
+    "coefficients": json_coefficients(self.coefficient_rows(alpha)),
+    "rsquared": Json::number(self.rsquared()),
+    "first_stage": Json::array(first_stage),
   }
 }

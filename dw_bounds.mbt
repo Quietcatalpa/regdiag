@@ -177,7 +177,7 @@ fn dw_critical(w : FixedArray[Double], alpha : Double) -> Double {
 pub fn dw_critical_bounds(
   n : Int32,
   k_prime : Int32,
-  alpha~ : Double = 0.05,
+  alpha~ : Double = default_alpha,
 ) -> (Double, Double) raise RegError {
   let k = k_prime + 1
   if k_prime < 1 || n - k < 3 {
@@ -212,7 +212,7 @@ pub struct DwTest {
 /// model must have an intercept (the bounds assume one).
 pub fn Ols::durbin_watson_test(
   self : Ols,
-  alpha~ : Double = 0.05,
+  alpha~ : Double = default_alpha,
 ) -> DwTest raise RegError {
   if !self.has_intercept {
     raise Shape("the Durbin-Watson bounds require a model with an intercept")

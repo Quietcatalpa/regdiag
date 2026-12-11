@@ -30,6 +30,32 @@ test "golden ols small20 summary" {
 }
 
 ///|
+test "golden confidence intervals OLS small20 nonrobust" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.01),
+    0.01,
+    [0.7803651740738368, 1.8161474430579727, -1.3254450208798296],
+    [1.3976547849948888, 2.380510911997094, -0.6189101838520219],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.05),
+    0.05,
+    [0.864326810212144, 1.8929102451373998, -1.2293445522245197],
+    [1.3136931488565817, 2.3037481099176667, -0.7150106525073319],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.1),
+    0.1,
+    [0.9037519139975562, 1.928955057721271, -1.184219526977022],
+    [1.2742680450711696, 2.2677032973337954, -0.7601356777548296],
+  )
+}
+
+///|
 test "golden ols small20 nonrobust" {
   check_coefs(
     data_small20(),
@@ -51,6 +77,32 @@ test "golden ols small20 nonrobust" {
 }
 
 ///|
+test "golden confidence intervals OLS small20 HC0" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.01),
+    0.01,
+    [0.787237772035327, 1.8036740216706397, -1.3320806998357153],
+    [1.3907821870333987, 2.3929843333844265, -0.6122745048961362],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.05),
+    0.05,
+    [0.8693298333123093, 1.8838300085676776, -1.234175106155886],
+    [1.3086901257564165, 2.312828346487389, -0.7101800985759654],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.1),
+    0.1,
+    [0.9078770577907851, 1.9214681281635395, -1.188202464726635],
+    [1.2701429012779406, 2.275190226891527, -0.7561527400052166],
+  )
+}
+
+///|
 test "golden ols small20 HC0" {
   check_coefs(
     data_small20(),
@@ -64,10 +116,36 @@ test "golden ols small20 HC0" {
     pvalues=[
       1.3341103981947624e-25, 1.221092717402752e-94, 4.9270706572133975e-15,
     ],
-    ci_low=[0.8849328178916773, 1.8990650094684185, -1.215566492306296],
-    ci_high=[1.2930871411770484, 2.2975933455866477, -0.7287887124255555],
+    ci_low=[0.8693298333123093, 1.8838300085676776, -1.234175106155886],
+    ci_high=[1.3086901257564165, 2.312828346487389, -0.7101800985759654],
     fvalue=213.9313553208038,
     f_pvalue=8.889857503956777e-13,
+  )
+}
+
+///|
+test "golden confidence intervals OLS small20 HC1" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.01),
+    0.01,
+    [0.7616920638858009, 1.7787307882342163, -1.3625473208882952],
+    [1.4163278951829248, 2.41792756682085, -0.5818078838435564],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.05),
+    0.05,
+    [0.8507334060662658, 1.8656721629066193, -1.2563537945884318],
+    [1.3272865530024598, 2.330986192148447, -0.6880014101434198],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.1),
+    0.1,
+    [0.8925437413350372, 1.9064964354834377, -1.2064894638265298],
+    [1.2854762177336885, 2.290161919571629, -0.7378657409053216],
   )
 }
 
@@ -85,10 +163,36 @@ test "golden ols small20 HC1" {
     pvalues=[
       5.282276070494756e-22, 9.926229524884783e-81, 5.285102411762249e-13,
     ],
-    ci_low=[0.8676572190069646, 1.8821968415079462, -1.236169918979621],
-    ci_high=[1.3103627400617612, 2.31446151354712, -0.7081852857522306],
+    ci_low=[0.8507334060662658, 1.8656721629066193, -1.2563537945884318],
+    ci_high=[1.3272865530024598, 2.330986192148447, -0.6880014101434198],
     fvalue=181.8416520226832,
     f_pvalue=3.34212952191126e-12,
+  )
+}
+
+///|
+test "golden confidence intervals OLS small20 HC2" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.01),
+    0.01,
+    [0.7582194295741326, 1.7667818537762323, -1.3676788562861393],
+    [1.419800529494593, 2.429876501278834, -0.5766763484457123],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.05),
+    0.05,
+    [0.8482054436018448, 1.856973735405021, -1.2600893819570784],
+    [1.329814515466881, 2.3396846196500456, -0.6842658227747731],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.1),
+    0.1,
+    [0.8904593598599091, 1.8993243190449016, -1.2095695685430818],
+    [1.2875605992088166, 2.297334036010165, -0.7347856361887697],
   )
 }
 
@@ -106,10 +210,36 @@ test "golden ols small20 HC2" {
     pvalues=[
       1.4092924594935521e-21, 3.7822952724078285e-75, 1.04754667972707e-12,
     ],
-    ci_low=[0.8653088074033196, 1.874116227825695, -1.239640182817169],
-    ci_high=[1.3127111516654062, 2.3225421272293714, -0.7047150219146825],
+    ci_low=[0.8482054436018448, 1.856973735405021, -1.2600893819570784],
+    ci_high=[1.329814515466881, 2.3396846196500456, -0.6842658227747731],
     fvalue=168.84760353206764,
     f_pvalue=6.096009175526497e-12,
+  )
+}
+
+///|
+test "golden confidence intervals OLS small20 HC3" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.01),
+    0.01,
+    [0.7259541932140046, 1.7247382692892133, -1.4074256069531392],
+    [1.4520657658547211, 2.4719200857658534, -0.5369295977787124],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.05),
+    0.05,
+    [0.8247174229513524, 1.8263674020241143, -1.2890236965871158],
+    [1.3533025361173734, 2.370290953030952, -0.6553315081447357],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.1),
+    0.1,
+    [0.8710927767636982, 1.874088471907683, -1.233426785673159],
+    [1.3069271823050275, 2.3225698831473838, -0.7109284190586925],
   )
 }
 
@@ -127,8 +257,8 @@ test "golden ols small20 HC3" {
     pvalues=[
       3.516422035112632e-18, 1.406209743403496e-59, 9.573388529021512e-11,
     ],
-    ci_low=[0.8434890450379391, 1.845683737443284, -1.26651941111942],
-    ci_high=[1.3345309140307866, 2.3509746176117825, -0.6778357936124315],
+    ci_low=[0.8247174229513524, 1.8263674020241143, -1.2890236965871158],
+    ci_high=[1.3533025361173734, 2.370290953030952, -0.6553315081447357],
     fvalue=132.87864135346513,
     f_pvalue=4.1859933726875733e-11,
   )
@@ -495,6 +625,44 @@ test "golden ols wage1000 summary" {
 }
 
 ///|
+test "golden confidence intervals OLS wage1000 nonrobust" {
+  let m = fit_frame(data_wage1000(), "wage", ["educ", "exper", "expersq"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.01),
+    0.01,
+    [
+      -11.095534850374827, 0.7513847311241957, 0.06569282821946759, -0.011575773733043006,
+    ],
+    [
+      -3.9685243763955467, 1.1787299636387374, 0.5459528605982169, 1.786645814188994e-05,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.05),
+    0.05,
+    [
+      -10.241619150665745, 0.8025866768168962, 0.12323470823890731, -0.010186693218544556,
+    ],
+    [
+      -4.822440076104629, 1.127528017946037, 0.48841098057877713, -0.0013712140563565609,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.1),
+    0.1,
+    [
+      -9.80533995195526, 0.828746570406907, 0.15263377575309958, -0.009476989750138718,
+    ],
+    [
+      -5.258719274815114, 1.101368124356026, 0.4590119130645849, -0.002080917524762398,
+    ],
+  )
+}
+
+///|
 test "golden ols wage1000 nonrobust" {
   check_coefs(
     data_wage1000(),
@@ -526,6 +694,44 @@ test "golden ols wage1000 nonrobust" {
 }
 
 ///|
+test "golden confidence intervals OLS wage1000 HC0" {
+  let m = fit_frame(data_wage1000(), "wage", ["educ", "exper", "expersq"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.01),
+    0.01,
+    [
+      -11.317491709605843, 0.7061554349400399, 0.10528987672089649, -0.011044374972747661,
+    ],
+    [
+      -3.74656751716453, 1.2239592598228932, 0.5063558120967879, -0.0005135323021534556,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.05),
+    0.05,
+    [
+      -10.410388927473502, 0.7681955872663497, 0.15334319445999112, -0.009782632490339623,
+    ],
+    [
+      -4.653670299296872, 1.1619191074965833, 0.4583024943576933, -0.0017752747845614942,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.1),
+    0.1,
+    [
+      -9.946935597043371, 0.7998928941012284, 0.17789440363173364, -0.009137988060694522,
+    ],
+    [
+      -5.117123629727002, 1.1302218006617046, 0.4337512851859508, -0.0024199192142065943,
+    ],
+  )
+}
+
+///|
 test "golden ols wage1000 HC0" {
   check_coefs(
     data_wage1000(),
@@ -546,13 +752,51 @@ test "golden ols wage1000 HC0" {
       2.8209559736642405e-07, 6.593256825048772e-22, 8.291630869405083e-05, 0.004618912378767991,
     ],
     ci_low=[
-      -10.406891144984085, 0.7684348136944043, 0.15352848774390224, -0.00977776721944855,
+      -10.410388927473502, 0.7681955872663497, 0.15334319445999112, -0.009782632490339623,
     ],
     ci_high=[
-      -4.657168081786288, 1.161679881068529, 0.4581172010737822, -0.0017801400554525683,
+      -4.653670299296872, 1.1619191074965833, 0.4583024943576933, -0.0017752747845614942,
     ],
     fvalue=31.457491067467178,
     f_pvalue=1.9743065606127243e-19,
+  )
+}
+
+///|
+test "golden confidence intervals OLS wage1000 HC1" {
+  let m = fit_frame(data_wage1000(), "wage", ["educ", "exper", "expersq"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.01),
+    0.01,
+    [
+      -11.325085422546044, 0.7056360725074555, 0.10488760356296706, -0.011054937513624604,
+    ],
+    [
+      -3.7389738042243295, 1.2244786222554775, 0.5067580852547173, -0.000502969761276513,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.05),
+    0.05,
+    [
+      -10.416162974026964, 0.7678006786244935, 0.15303731722188857, -0.009790663950473365,
+    ],
+    [
+      -4.6478962527434105, 1.1623140161384395, 0.45860837159579587, -0.001767243324427752,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.1),
+    0.1,
+    [
+      -9.951779946914364, 0.799561570893056, 0.1776377766119786, -0.00914472635116422,
+    ],
+    [
+      -5.1122792798560095, 1.1305531238698772, 0.43400791220570584, -0.002413180923736897,
+    ],
   )
 }
 
@@ -577,13 +821,51 @@ test "golden ols wage1000 HC1" {
       2.9792974723705334e-07, 7.949372009426226e-22, 8.567971000646624e-05, 0.004701498494929752,
     ],
     ci_low=[
-      -10.41265817491567, 0.7680403849455639, 0.1532229822078461, -0.009785788919751235,
+      -10.416162974026964, 0.7678006786244935, 0.15303731722188857, -0.009790663950473365,
     ],
     ci_high=[
-      -4.651401051854703, 1.1620743098173691, 0.4584227066098383, -0.0017721183551498813,
+      -4.6478962527434105, 1.1623140161384395, 0.45860837159579587, -0.001767243324427752,
     ],
     fvalue=31.331661103197288,
     f_pvalue=2.3416746218890116e-19,
+  )
+}
+
+///|
+test "golden confidence intervals OLS wage1000 HC2" {
+  let m = fit_frame(data_wage1000(), "wage", ["educ", "exper", "expersq"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.01),
+    0.01,
+    [
+      -11.325824706684976, 0.705576570476357, 0.10481055776923581, -0.01105678803461406,
+    ],
+    [
+      -3.738234520085397, 1.224538124286576, 0.5068351310484487, -0.0005011192402870571,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.05),
+    0.05,
+    [
+      -10.416725104972397, 0.7677554349472182, 0.15297873375906137, -0.00979207103478448,
+    ],
+    [
+      -4.647334121797976, 1.1623592598157149, 0.4586669550586231, -0.0017658362401166364,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.1),
+    0.1,
+    [
+      -9.952251567457736, 0.7995236120369673, 0.17758862584951737, -0.009145906876578748,
+    ],
+    [
+      -5.111807659312638, 1.1305910827259658, 0.43405706296816704, -0.0024120003983223687,
+    ],
   )
 }
 
@@ -608,13 +890,51 @@ test "golden ols wage1000 HC2" {
       2.9951283969786546e-07, 8.1209819080593985e-22, 8.621751828266135e-05, 0.004716069750470718,
     ],
     ci_low=[
-      -10.41321962275953, 0.7679951962484092, 0.15316446993564803, -0.009787194294173374,
+      -10.416725104972397, 0.7677554349472182, 0.15297873375906137, -0.00979207103478448,
     ],
     ci_high=[
-      -4.650839604010843, 1.162119498514524, 0.4584812188820364, -0.0017707129807277427,
+      -4.647334121797976, 1.1623592598157149, 0.4586669550586231, -0.0017658362401166364,
     ],
     fvalue=31.319561164772352,
     f_pvalue=2.3804245628829555e-19,
+  )
+}
+
+///|
+test "golden confidence intervals OLS wage1000 HC3" {
+  let m = fit_frame(data_wage1000(), "wage", ["educ", "exper", "expersq"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.01),
+    0.01,
+    [
+      -11.334178547256146, 0.7049962599158778, 0.104329677348723, -0.01106923956659408,
+    ],
+    [
+      -3.7298806795142276, 1.2251184348470554, 0.5073160114689614, -0.0004886677083070362,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.05),
+    0.05,
+    [
+      -10.423077131278628, 0.7673141830566004, 0.15261308576096688, -0.009801538830825851,
+    ],
+    [
+      -4.640982095491745, 1.1628005117063327, 0.45903260305671756, -0.0017563684440752647,
+    ],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.1),
+    0.1,
+    [
+      -9.957580834815078, 0.7991534074465474, 0.17728185194044035, -0.009153850234171547,
+    ],
+    [
+      -5.106478391955296, 1.1309612873163857, 0.4343638368772441, -0.0024040570407295706,
+    ],
   )
 }
 
@@ -639,10 +959,10 @@ test "golden ols wage1000 HC3" {
       3.1793022904479854e-07, 9.994046713872842e-22, 8.963733078577386e-05, 0.004814911976672753,
     ],
     ci_low=[
-      -10.419563930082841, 0.7675544805671274, 0.1527992662730327, -0.00979665058494817,
+      -10.423077131278628, 0.7673141830566004, 0.15261308576096688, -0.009801538830825851,
     ],
     ci_high=[
-      -4.644495296687532, 1.1625602141958058, 0.45884642254465174, -0.0017612566899529456,
+      -4.640982095491745, 1.1628005117063327, 0.45903260305671756, -0.0017563684440752647,
     ],
     fvalue=31.18221626535042,
     f_pvalue=2.8679837301356967e-19,
@@ -678,6 +998,32 @@ test "golden ols noconst50 summary" {
 }
 
 ///|
+test "golden confidence intervals OLS noconst50 nonrobust" {
+  let m = fit_frame(data_noconst50(), "y", ["x"], false)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.01),
+    0.01,
+    [2.944771955819779],
+    [3.197582263430151],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.05),
+    0.05,
+    [2.9763915800961667],
+    [3.1659626391537636],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.1),
+    0.1,
+    [2.992099321840477],
+    [3.1502548974094533],
+  )
+}
+
+///|
 test "golden ols noconst50 nonrobust" {
   check_coefs(
     data_noconst50(),
@@ -697,6 +1043,32 @@ test "golden ols noconst50 nonrobust" {
 }
 
 ///|
+test "golden confidence intervals OLS noconst50 HC0" {
+  let m = fit_frame(data_noconst50(), "y", ["x"], false)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.01),
+    0.01,
+    [2.9547499315275454],
+    [3.187604287722385],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.05),
+    0.05,
+    [2.983873614511818],
+    [3.1584806047381124],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.1),
+    0.1,
+    [2.99834144268591],
+    [3.1440127765640202],
+  )
+}
+
+///|
 test "golden ols noconst50 HC0" {
   check_coefs(
     data_noconst50(),
@@ -708,10 +1080,36 @@ test "golden ols noconst50 HC0" {
     bse=[0.043443755426576455],
     tvalues=[70.69317740763707],
     pvalues=[0.0],
-    ci_low=[2.9860289136357085],
-    ci_high=[3.1563253056142218],
+    ci_low=[2.983873614511818],
+    ci_high=[3.1584806047381124],
     fvalue=4997.525331987648,
     f_pvalue=5.535417814511825e-51,
+  )
+}
+
+///|
+test "golden confidence intervals OLS noconst50 HC1" {
+  let m = fit_frame(data_noconst50(), "y", ["x"], false)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.01),
+    0.01,
+    [2.953567899414823],
+    [3.188786319835107],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.05),
+    0.05,
+    [2.982987261888118],
+    [3.1593669573618124],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.1),
+    0.1,
+    [2.9976019753323215],
+    [3.1447522439176088],
   )
 }
 
@@ -727,10 +1125,36 @@ test "golden ols noconst50 HC1" {
     bse=[0.043884820089060125],
     tvalues=[69.98267517998933],
     pvalues=[0.0],
-    ci_low=[2.9851644427823874],
-    ci_high=[3.157189776467543],
+    ci_low=[2.982987261888118],
+    ci_high=[3.1593669573618124],
     fvalue=4897.574825347895,
     f_pvalue=9.037424038433312e-51,
+  )
+}
+
+///|
+test "golden confidence intervals OLS noconst50 HC2" {
+  let m = fit_frame(data_noconst50(), "y", ["x"], false)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.01),
+    0.01,
+    [2.953112228579035],
+    [3.189241990670895],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.05),
+    0.05,
+    [2.982645574859063],
+    [3.1597086443908675],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.1),
+    0.1,
+    [2.997316912258805],
+    [3.1450373069911253],
   )
 }
 
@@ -746,10 +1170,36 @@ test "golden ols noconst50 HC2" {
     bse=[0.044054849567301255],
     tvalues=[69.71257738454472],
     pvalues=[0.0],
-    ci_low=[2.9848311911287246],
-    ci_high=[3.1575230281212057],
+    ci_low=[2.982645574859063],
+    ci_high=[3.1597086443908675],
     fvalue=4859.843445596136,
     f_pvalue=1.0902674071059255e-50,
+  )
+}
+
+///|
+test "golden confidence intervals OLS noconst50 HC3" {
+  let m = fit_frame(data_noconst50(), "y", ["x"], false)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.01),
+    0.01,
+    [2.951439944426858],
+    [3.190914274823072],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.05),
+    0.05,
+    [2.981391604319768],
+    [3.1609626149301624],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.1),
+    0.1,
+    [2.996270748179886],
+    [3.1460834710700443],
   )
 }
 
@@ -765,8 +1215,8 @@ test "golden ols noconst50 HC3" {
     bse=[0.044678847373467494],
     tvalues=[68.73895120778747],
     pvalues=[0.0],
-    ci_low=[2.983608177902207],
-    ci_high=[3.1587460413477233],
+    ci_low=[2.981391604319768],
+    ci_high=[3.1609626149301624],
     fvalue=4725.043413146586,
     f_pvalue=2.157080955728693e-50,
   )
@@ -798,6 +1248,32 @@ test "golden ols single30 summary" {
 }
 
 ///|
+test "golden confidence intervals OLS single30 nonrobust" {
+  let m = fit_frame(data_single30(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.01),
+    0.01,
+    [-0.24518574058044895, -2.723137243687568],
+    [1.7101209747034014, -1.0516499883583132],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.05),
+    0.05,
+    [0.007732941194551035, -2.50693057395278],
+    [1.4572022929284014, -1.2678566580931008],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.1),
+    0.1,
+    [0.13060065853685343, -2.4018975261839843],
+    [1.334334575586099, -1.3728897058618965],
+  )
+}
+
+///|
 test "golden ols single30 nonrobust" {
   check_coefs(
     data_single30(),
@@ -817,6 +1293,32 @@ test "golden ols single30 nonrobust" {
 }
 
 ///|
+test "golden confidence intervals OLS single30 HC0" {
+  let m = fit_frame(data_single30(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.01),
+    0.01,
+    [-0.19443515706453374, -2.597795299275934],
+    [1.6593703911874862, -1.1769919327699472],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.05),
+    0.05,
+    [0.0453543613093228, -2.414014559553977],
+    [1.4195808728136297, -1.3607726724919043],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.1),
+    0.1,
+    [0.1618439403251426, -2.324734005730733],
+    [1.3030912937978099, -1.4500532263151478],
+  )
+}
+
+///|
 test "golden ols single30 HC0" {
   check_coefs(
     data_single30(),
@@ -828,10 +1330,36 @@ test "golden ols single30 HC0" {
     bse=[0.33543783446779074, 0.25708802356034577],
     tvalues=[2.183616580471959, -7.341429561303218],
     pvalues=[0.02899043416492806, 2.1132436451668372e-13],
-    ci_low=[0.07502154245249804, -2.3912768830578033],
-    ci_high=[1.3899136916704544, -1.3835103489880778],
+    ci_low=[0.0453543613093228, -2.414014559553977],
+    ci_high=[1.4195808728136297, -1.3607726724919043],
     fvalue=53.89658800357676,
     f_pvalue=5.402412214097923e-08,
+  )
+}
+
+///|
+test "golden confidence intervals OLS single30 HC1" {
+  let m = fit_frame(data_single30(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.01),
+    0.01,
+    [-0.2269679048633909, -2.622729218390531],
+    [1.6919031389863433, -1.15205801365535],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.05),
+    0.05,
+    [0.02123782731824264, -2.432498079961655],
+    [1.4436974068047097, -1.3422891520842262],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.1),
+    0.1,
+    [0.14181599706990322, -2.340083926993007],
+    [1.3231192370530493, -1.4347033050528737],
   )
 }
 
@@ -847,10 +1375,36 @@ test "golden ols single30 HC1" {
     bse=[0.347211145299906, 0.26611138616758556],
     tvalues=[2.10957403578967, -7.092494775230477],
     pvalues=[0.03489506272481102, 1.3171561538870859e-12],
-    ci_low=[0.0519462772427568, -2.4089623487874388],
-    ci_high=[1.4129889568801957, -1.3658248832584425],
+    ci_low=[0.02123782731824264, -2.432498079961655],
+    ci_high=[1.4436974068047097, -1.3422891520842262],
     fvalue=50.303482136671626,
     f_pvalue=1.0235665144098044e-07,
+  )
+}
+
+///|
+test "golden confidence intervals OLS single30 HC2" {
+  let m = fit_frame(data_single30(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.01),
+    0.01,
+    [-0.22354013895677183, -2.6369708259922384],
+    [1.6884753730797244, -1.1378164060536426],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.05),
+    0.05,
+    [0.023778831032762793, -2.4430553871998177],
+    [1.4411564030901896, -1.3317318448460633],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.1),
+    0.1,
+    [0.14392621233651592, -2.3488514037113557],
+    [1.3210090217864365, -1.4259358283345254],
   )
 }
 
@@ -866,10 +1420,36 @@ test "golden ols single30 HC2" {
     bse=[0.34597066743655835, 0.2712652967465686],
     tvalues=[2.117137913709956, -6.957740775025309],
     pvalues=[0.03424814477995025, 3.457726831750877e-12],
-    ci_low=[0.05437756917853742, -2.4190638279017853],
-    ci_high=[1.410557664944415, -1.3557234041440958],
+    ci_low=[0.023778831032762793, -2.4430553871998177],
+    ci_high=[1.4411564030901896, -1.3317318448460633],
     fvalue=48.41015669244979,
     f_pvalue=1.4509790586024266e-07,
+  )
+}
+
+///|
+test "golden confidence intervals OLS single30 HC3" {
+  let m = fit_frame(data_single30(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.01),
+    0.01,
+    [-0.25423662850834094, -2.6808866859283915],
+    [1.7191718626312933, -1.0939005461174895],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.05),
+    0.05,
+    [0.0010235157346415447, -2.4756102250341723],
+    [1.463911718388311, -1.2991770070117086],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.1),
+    0.1,
+    [0.1250287138935633, -2.375887065016215],
+    [1.3399065202293892, -1.3989001670296657],
   )
 }
 
@@ -885,8 +1465,8 @@ test "golden ols single30 HC3" {
     bse=[0.35707945281121695, 0.2871580541823893],
     tvalues=[2.051273494721977, -6.57266473474624],
     pvalues=[0.04024032016480726, 4.9422658701946804e-11],
-    ci_low=[0.03260474993222129, -2.4502130600910252],
-    ci_high=[1.4323304841907312, -1.324574171954856],
+    ci_low=[0.0010235157346415447, -2.4756102250341723],
+    ci_high=[1.463911718388311, -1.2991770070117086],
     fvalue=43.19992171537687,
     f_pvalue=3.976755713444417e-07,
   )
@@ -949,6 +1529,32 @@ test "golden ols missing40 summary" {
 }
 
 ///|
+test "golden confidence intervals OLS missing40 nonrobust" {
+  let m = fit_frame(data_missing40(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.01),
+    0.01,
+    [0.8368699911528288, 0.5550420685323705, 0.13737391814519792],
+    [2.9205025118918333, 1.9024511595070839, 0.5008838709885237],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.05),
+    0.05,
+    [1.103763984402839, 0.7276326713628841, 0.18393617033449877],
+    [2.653608518641823, 1.7298605566765701, 0.4543216187992229],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.1),
+    0.1,
+    [1.234270412702608, 0.8120264145836807, 0.206704285693043],
+    [2.523102090342054, 1.6454668134557737, 0.43155350344067867],
+  )
+}
+
+///|
 test "golden ols missing40 nonrobust" {
   check_coefs(
     data_missing40(),
@@ -970,6 +1576,32 @@ test "golden ols missing40 nonrobust" {
 }
 
 ///|
+test "golden confidence intervals OLS missing40 HC0" {
+  let m = fit_frame(data_missing40(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.01),
+    0.01,
+    [0.8280728639497434, 0.5422820014828614, 0.1199096876199989],
+    [2.9292996390949186, 1.9152112265565928, 0.5183481015137228],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.05),
+    0.05,
+    [1.0972205179436618, 0.7181414967069086, 0.17094595159162299],
+    [2.6601519851010003, 1.7393517313325457, 0.4673118375420987],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.1),
+    0.1,
+    [1.2288289463697932, 0.8041336703216657, 0.1959017793477825],
+    [2.528543556674869, 1.6533595577177886, 0.44235600978593914],
+  )
+}
+
+///|
 test "golden ols missing40 HC0" {
   check_coefs(
     data_missing40(),
@@ -983,10 +1615,36 @@ test "golden ols missing40 HC0" {
     pvalues=[
       9.736091141693608e-07, 9.497121728191593e-07, 1.1504705300712589e-05,
     ],
-    ci_low=[1.1267496710328642, 0.7374356717799639, 0.1765453229015921],
-    ci_high=[2.630622832011798, 1.7200575562594904, 0.4617124662321296],
+    ci_low=[1.0972205179436618, 0.7181414967069086, 0.17094595159162299],
+    ci_high=[2.6601519851010003, 1.7393517313325457, 0.4673118375420987],
     fvalue=14.55299338716917,
     f_pvalue=3.1993331463114575e-05,
+  )
+}
+
+///|
+test "golden confidence intervals OLS missing40 HC1" {
+  let m = fit_frame(data_missing40(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.01),
+    0.01,
+    [0.7799284706179115, 0.5108247378449798, 0.11078046085403709],
+    [2.9774440324267504, 1.9466684901944746, 0.5274773282796845],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.05),
+    0.05,
+    [1.061409824783081, 0.6947430002705054, 0.16415546331491096],
+    [2.695962678261581, 1.762750227768949, 0.47410232581881073],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.1),
+    0.1,
+    [1.1990492138069748, 0.7846757680933123, 0.19025489270572124],
+    [2.5583232892376873, 1.672817459946142, 0.4480028964280004],
   )
 }
 
@@ -1004,10 +1662,36 @@ test "golden ols missing40 HC1" {
     pvalues=[
       2.8363113865258858e-06, 2.7723893885832787e-06, 2.73410101492673e-05,
     ],
-    ci_low=[1.0922921522920073, 0.7149213315562248, 0.1700114260008771],
-    ci_high=[2.665080350752655, 1.7425718964832295, 0.46824636313284457],
+    ci_low=[1.061409824783081, 0.6947430002705054, 0.16415546331491096],
+    ci_high=[2.695962678261581, 1.762750227768949, 0.47410232581881073],
     fvalue=13.305593953983244,
     f_pvalue=6.233203069955305e-05,
+  )
+}
+
+///|
+test "golden confidence intervals OLS missing40 HC2" {
+  let m = fit_frame(data_missing40(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.01),
+    0.01,
+    [0.7429796131601709, 0.48721385359212155, 0.10627079494855404],
+    [3.0143928898844914, 1.9702793744473328, 0.5319869941851676],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.05),
+    0.05,
+    [1.0339265789576877, 0.6771807864234767, 0.1608010901299609],
+    [2.7234459240869744, 1.7803124416159777, 0.47745669900376075],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.1),
+    0.1,
+    [1.1761944841604868, 0.7700712467781192, 0.18746543716751737],
+    [2.5811780188841755, 1.6874219812613351, 0.45079235196620426],
   )
 }
 
@@ -1025,10 +1709,36 @@ test "golden ols missing40 HC2" {
     pvalues=[
       5.898456194580578e-06, 5.685413056600455e-06, 4.031163655536514e-05,
     ],
-    ci_low=[1.0658474126204918, 0.6980227390031195, 0.16678380411805147],
-    ci_high=[2.6915250904241703, 1.7594704890363349, 0.47147398501567017],
+    ci_low=[1.0339265789576877, 0.6771807864234767, 0.1608010901299609],
+    ci_high=[2.7234459240869744, 1.7803124416159777, 0.47745669900376075],
     fvalue=12.395286296868717,
     f_pvalue=0.00010327131166621297,
+  )
+}
+
+///|
+test "golden confidence intervals OLS missing40 HC3" {
+  let m = fit_frame(data_missing40(), "y", ["x1", "x2"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.01),
+    0.01,
+    [0.6486998191313571, 0.42610061405731414, 0.09131582346813008],
+    [3.108672683913305, 2.03139261398214, 0.5469419656655916],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.05),
+    0.05,
+    [0.9637995186385724, 0.6317236247983231, 0.14967730482811967],
+    [2.7935729844060897, 1.8257696032411312, 0.48858048430560197],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.1),
+    0.1,
+    [1.1178776821830627, 0.7322696295295598, 0.17821503394606603],
+    [2.639494820861599, 1.7252235985098947, 0.46004275518765564],
   )
 }
 
@@ -1046,8 +1756,8 @@ test "golden ols missing40 HC3" {
     pvalues=[
       2.8798162051742452e-05, 2.761905236749109e-05, 0.00012497037820025181,
     ],
-    ci_low=[0.9983702352212275, 0.654283261758678, 0.15608035197350073],
-    ci_high=[2.7590022678234347, 1.8032099662807763, 0.48217743716022093],
+    ci_low=[0.9637995186385724, 0.6317236247983231, 0.14967730482811967],
+    ci_high=[2.7935729844060897, 1.8257696032411312, 0.48858048430560197],
     fvalue=10.518614463697734,
     f_pvalue=0.0003083943773652998,
   )
@@ -1092,6 +1802,32 @@ test "golden ols ar1_100 summary" {
 }
 
 ///|
+test "golden confidence intervals OLS ar1_100 nonrobust" {
+  let m = fit_frame(data_ar1_100(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.01),
+    0.01,
+    [0.3528977281949608, 0.47757702371999],
+    [1.5469705529831521, 0.6828213797315384],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.05),
+    0.05,
+    [0.4989138106619724, 0.5026751385008761],
+    [1.4009544705161405, 0.6577232649506524],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::NonRobust, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::NonRobust, alpha=0.1),
+    0.1,
+    [0.5725319533667927, 0.5153290637695441],
+    [1.3273363278113202, 0.6450693396819843],
+  )
+}
+
+///|
 test "golden ols ar1_100 nonrobust" {
   check_coefs(
     data_ar1_100(),
@@ -1111,6 +1847,32 @@ test "golden ols ar1_100 nonrobust" {
 }
 
 ///|
+test "golden confidence intervals OLS ar1_100 HC0" {
+  let m = fit_frame(data_ar1_100(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.01),
+    0.01,
+    [0.30985599066816627, 0.4764335301717927],
+    [1.5900122905099465, 0.6839648732797358],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.05),
+    0.05,
+    [0.46639871064968746, 0.5018113070382199],
+    [1.4334695705284255, 0.6585870964133086],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC0, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC0, alpha=0.1),
+    0.1,
+    [0.5453241557396418, 0.5146062318664887],
+    [1.3545441254384711, 0.6457921715850398],
+  )
+}
+
+///|
 test "golden ols ar1_100 HC0" {
   check_coefs(
     data_ar1_100(),
@@ -1122,10 +1884,36 @@ test "golden ols ar1_100 HC0" {
     bse=[0.24366004534907387, 0.03950072071612304],
     tvalues=[3.898604464380508, 14.688319382713033],
     pvalues=[9.674866102145894e-05, 7.658988593384902e-49],
-    ci_low=[0.47236922723347535, 0.5027792117587878],
-    ci_high=[1.4274990539446375, 0.6576191916927406],
+    ci_low=[0.46639871064968746, 0.5018113070382199],
+    ci_high=[1.4334695705284255, 0.6585870964133086],
     fvalue=215.7467262885834,
     f_pvalue=1.6683305486118008e-26,
+  )
+}
+
+///|
+test "golden confidence intervals OLS ar1_100 HC1" {
+  let m = fit_frame(data_ar1_100(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.01),
+    0.01,
+    [0.3033575687341977, 0.4753800445683509],
+    [1.5965107124439153, 0.6850183588831775],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.05),
+    0.05,
+    [0.4614895956546556, 0.5010154704450506],
+    [1.4383786855234573, 0.6593829330064779],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC1, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC1, alpha=0.1),
+    0.1,
+    [0.5412163348421887, 0.5139402963176807],
+    [1.3586519463359243, 0.6464581071338478],
   )
 }
 
@@ -1141,10 +1929,36 @@ test "golden ols ar1_100 HC1" {
     bse=[0.24613381481507407, 0.0399017535430379],
     tvalues=[3.8594215154986466, 14.540694335650269],
     pvalues=[0.00011365575107803337, 6.691051315661139e-48],
-    ci_low=[0.4675207281740601, 0.5019932018614165],
-    ci_high=[1.4323475530040528, 0.658405201590112],
+    ci_low=[0.4614895956546556, 0.5010154704450506],
+    ci_high=[1.4383786855234573, 0.6593829330064779],
     fvalue=211.4317917628118,
     f_pvalue=3.298540459597996e-26,
+  )
+}
+
+///|
+test "golden confidence intervals OLS ar1_100 HC2" {
+  let m = fit_frame(data_ar1_100(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.01),
+    0.01,
+    [0.30175344921823843, 0.47480933838758804],
+    [1.5981148319598746, 0.6855890650639405],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.05),
+    0.05,
+    [0.460277792658538, 0.5005843408110858],
+    [1.439590488519575, 0.6598140626404426],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC2, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC2, alpha=0.1),
+    0.1,
+    [0.5402023293287539, 0.5135795381521653],
+    [1.359665951849359, 0.6468188652993632],
   )
 }
 
@@ -1160,10 +1974,36 @@ test "golden ols ar1_100 HC2" {
     bse=[0.24674445874043271, 0.0401190055987484],
     tvalues=[3.849870207575185, 14.461953706645831],
     pvalues=[0.00011818043328618319, 2.1073025982070077e-47],
-    ci_low=[0.466323888072979, 0.5015673956566565],
-    ci_high=[1.433544393105134, 0.6588310077948719],
+    ci_low=[0.460277792658538, 0.5005843408110858],
+    ci_high=[1.439590488519575, 0.6598140626404426],
     fvalue=209.14810501316708,
     f_pvalue=4.749932676343383e-26,
+  )
+}
+
+///|
+test "golden confidence intervals OLS ar1_100 HC3" {
+  let m = fit_frame(data_ar1_100(), "y", ["x"], true)
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.01),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.01),
+    0.01,
+    [0.293517666350969, 0.47315434168690296],
+    [1.6063506148271438, 0.6872440617646255],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.05),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.05),
+    0.05,
+    [0.4540562198551161, 0.49933410356847263],
+    [1.4458120613229968, 0.6610642998830558],
+  )
+  check_conf_int(
+    m.conf_int(@regdiag.CovType::HC3, alpha=0.1),
+    m.to_json(cov=@regdiag.CovType::HC3, alpha=0.1),
+    0.1,
+    [0.5349962775652921, 0.5125333718518896],
+    [1.3648720036128208, 0.6478650315996388],
   )
 }
 
@@ -1179,8 +2019,8 @@ test "golden ols ar1_100 HC3" {
     bse=[0.24987959345354863, 0.040749017060928976],
     tvalues=[3.8015674968097963, 14.238360666669223],
     pvalues=[0.00014378355691263125, 5.295474886404522e-46],
-    ci_low=[0.4601791369485905, 0.5003325958809353],
-    ci_high=[1.4396891442295225, 0.6600658075705932],
+    ci_low=[0.4540562198551161, 0.49933410356847263],
+    ci_high=[1.4458120613229968, 0.6610642998830558],
     fvalue=202.73091447415322,
     f_pvalue=1.3431517552028983e-25,
   )

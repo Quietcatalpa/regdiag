@@ -20,11 +20,12 @@ test "text report of the n = 20 data set" {
       #|Included observations: 20
       #|Missing values: no rows dropped (20 complete)
       #|Coefficient covariance: nonrobust
+      #|Confidence level: 95%
       #|
-      #|Variable           Coefficient    Std. Error   t-Statistic     Prob.
-      #|const                 1.089010      0.106494     10.226001    0.0000
-      #|x1                    2.098329      0.097363     21.551507    0.0000
-      #|x2                   -0.972178      0.121891     -7.975813    0.0000
+      #|Variable           Coefficient    Std. Error   t-Statistic     Prob.      CI Lower      CI Upper
+      #|const                 1.089010      0.106494     10.226001    0.0000      0.864327      1.313693
+      #|x1                    2.098329      0.097363     21.551507    0.0000      1.892910      2.303748
+      #|x2                   -0.972178      0.121891     -7.975813    0.0000     -1.229345     -0.715011
       #|
       #|R-squared                   0.966903    Mean dependent var            1.303525
       #|Adjusted R-squared          0.963010    S.D. dependent var            2.385716
@@ -205,4 +206,39 @@ test "Goldfeld-Quandt is opt-in and flags increasing residual variance" {
       "- " + name + " (p = 0.0000): residual variance increases with educ",
     ),
   )
+}
+
+///|
+test "report alpha controls p-value findings and preserves rule-of-thumb cutoffs" {
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  let baseline = m.diagnose(gq_sort=1, bg_lags=2)
+  for alpha in [0.01, 0.2, 0.95] {
+    let findings = m.diagnose(gq_sort=1, bg_lags=2, alpha~)
+    guard m.to_json(gq_sort=1, bg_lags=2, alpha~) is Object(report) &&
+      report.get("diagnostics") is Some(Array(rows)) else {
+      fail("missing diagnostics")
+    }
+    assert_eq(findings.length(), rows.length())
+    for i in 0..<rows.length() {
+      let f = findings[i]
+      guard rows[i] is Object(row) else { fail("missing diagnostic row") }
+      assert_eq(row.get("test"), Some(Json::string(f.name)))
+      assert_eq(row.get("flagged"), Some(Json::boolean(f.flagged)))
+      if !f.pvalue.is_nan() {
+        assert_eq(f.pvalue, baseline[i].pvalue)
+        assert_eq(f.flagged, f.pvalue < alpha, msg=f.name)
+      } else if f.name != "Durbin-Watson" {
+        assert_eq(f.flagged, baseline[i].flagged, msg=f.name)
+      }
+    }
+  }
+}
+
+///|
+test "report uses the requested level when no diagnostic is flagged" {
+  let df = @data.parse_csv("y\n1\n2\n3\n4")
+  let (m, _) = @regdiag.Ols::from_frame(df, "y", [])
+  let text = m.summary(alpha=0.025)
+  assert_true(text.contains("Confidence level: 97.5%"))
+  assert_true(text.contains("No diagnostic flags a problem at the 2.5% level."))
 }

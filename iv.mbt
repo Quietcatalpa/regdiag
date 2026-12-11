@@ -233,7 +233,16 @@ pub fn Iv2sls::tvalues(self : Iv2sls) -> FixedArray[Double] {
 /// Two-sided p-values from Student's t with `n - k` degrees of freedom.
 pub fn Iv2sls::pvalues(self : Iv2sls) -> FixedArray[Double] {
   let t = self.tvalues()
-  FixedArray::makei(self.k, j => @dist.t_two_sided(t[j], self.df_resid()))
+  FixedArray::makei(self.k, j => coefficient_pvalue(t[j], self.df_resid(), true))
+}
+
+///|
+/// Student's t confidence bounds using the structural standard errors.
+pub fn Iv2sls::conf_int(
+  self : Iv2sls,
+  alpha~ : Double = default_alpha,
+) -> (FixedArray[Double], FixedArray[Double]) {
+  coefficient_intervals(self.params, self.bse(), self.df_resid(), alpha)
 }
 
 ///|

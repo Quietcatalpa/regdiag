@@ -165,10 +165,11 @@ pub fn Wls::pvalues(self : Wls, cov : CovType) -> FixedArray[Double] {
 }
 
 ///|
+/// Student's t confidence bounds using the weighted fit's standard errors.
 pub fn Wls::conf_int(
   self : Wls,
   cov : CovType,
-  alpha~ : Double = 0.05,
+  alpha~ : Double = default_alpha,
 ) -> (FixedArray[Double], FixedArray[Double]) {
   self.weighted.conf_int(cov, alpha~)
 }

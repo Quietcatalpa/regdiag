@@ -224,6 +224,41 @@ def sm_fit(ds, cov="nonrobust", weight=None):
     return res, df
 
 
+def gen_conf_int_case(body, name, model_code, result, cov=None):
+    """Emit a test and reference values for one fit/covariance at three levels."""
+    # The report's intervals use t critical values even when the HC p-values
+    # use the normal distribution. Fit with use_t=True for the interval oracle.
+    if cov is not None and not result.use_t:
+        result = result.model.fit(cov_type=cov[0], use_t=True)
+    assert result.use_t
+    ci_args = "" if cov is None else f"@regdiag.CovType::{cov[1]}, "
+    report_args = "" if cov is None else f"cov=@regdiag.CovType::{cov[1]}, "
+    cases = {}
+    checks = []
+    for alpha in (0.01, 0.05, 0.10):
+        ci = np.asarray(result.conf_int(alpha))
+        margin = st.t.isf(alpha / 2, result.df_resid) * np.asarray(result.bse)
+        np.testing.assert_allclose(
+            ci, np.column_stack([result.params - margin, result.params + margin]),
+            rtol=1e-9, atol=0,
+        )
+        cases[str(alpha)] = dict(ci_low=ci[:, 0].tolist(), ci_high=ci[:, 1].tolist())
+        a = f"alpha={mbt_float(alpha)}"
+        checks.append(f"""  check_conf_int(
+    m.conf_int({ci_args}{a}), m.to_json({report_args}{a}), {mbt_float(alpha)},
+    {mbt_floats(ci[:, 0])}, {mbt_floats(ci[:, 1])},
+  )""")
+    checks_text = "\n".join(checks)
+    body.append(f"""
+///|
+test "golden confidence intervals {name}" {{
+  {model_code}
+{checks_text}
+}}
+""")
+    return cases
+
+
 # ---------------------------------------------------------------- OLS
 COVS = [("nonrobust", "NonRobust"), ("HC0", "HC0"), ("HC1", "HC1"), ("HC2", "HC2"), ("HC3", "HC3")]
 
@@ -241,7 +276,8 @@ def gen_ols():
             llf=res.llf, aic=res.aic, bic=res.bic, ssr=res.ssr, ess=res.ess,
             df_model=res.df_model, df_resid=res.df_resid,
             condition_number=res.condition_number, scale=res.scale)
-        payload = dict(statsmodels=statsmodels.__version__, summary=summary, covs={})
+        payload = dict(statsmodels=statsmodels.__version__, scipy=scipy.__version__,
+                       summary=summary, covs={})
         body.append(f"""
 ///|
 test "golden ols {name} summary" {{
@@ -255,11 +291,14 @@ test "golden ols {name} summary" {{
         count += 1
         for sm_cov, mbt_cov in COVS:
             r, _ = sm_fit(ds, sm_cov)
-            ci = np.asarray(r.conf_int())
+            fit_args = f'data_{name}(), "{ds["y"]}", {mbt_strings(ds["x"])}, {str(ds["intercept"]).lower()}'
+            intervals = gen_conf_int_case(body, f"OLS {name} {sm_cov}",
+                                          f"let m = fit_frame({fit_args})", r, (sm_cov, mbt_cov))
+            ci = intervals["0.05"]
             payload["covs"][sm_cov] = dict(params=list(r.params), bse=list(r.bse),
                                            tvalues=list(r.tvalues), pvalues=list(r.pvalues),
-                                           ci_low=list(ci[:, 0]), ci_high=list(ci[:, 1]),
-                                           fvalue=float(r.fvalue), f_pvalue=float(r.f_pvalue))
+                                           **ci, fvalue=float(r.fvalue), f_pvalue=float(r.f_pvalue),
+                                           confidence_intervals=intervals)
             body.append(f"""
 ///|
 test "golden ols {name} {sm_cov}" {{
@@ -270,14 +309,14 @@ test "golden ols {name} {sm_cov}" {{
     bse={mbt_floats(r.bse)},
     tvalues={mbt_floats(r.tvalues)},
     pvalues={mbt_floats(r.pvalues)},
-    ci_low={mbt_floats(ci[:, 0])},
-    ci_high={mbt_floats(ci[:, 1])},
+    ci_low={mbt_floats(ci['ci_low'])},
+    ci_high={mbt_floats(ci['ci_high'])},
     fvalue={mbt_float(r.fvalue)},
     f_pvalue={mbt_float(r.f_pvalue)},
   )
 }}
 """)
-            count += 1
+            count += 2
         write_json("ols", name, payload)
     path = ROOT / "ols_golden_gen_test.mbt"
     path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
@@ -450,8 +489,12 @@ def gen_wls():
         for sm_cov, mbt_cov in COVS:
             r, _ = sm_fit(ds, sm_cov, weight=weight)
             f, f_p = float(r.fvalue), float(r.f_pvalue)
-            ci = np.asarray(r.conf_int())
-            coefs = np.column_stack([r.params, r.bse, r.tvalues, r.pvalues, ci])
+            fit_args = f'data_{name}(), "{ds["y"]}", {mbt_strings(ds["x"])}, "{weight}", intercept={str(ds["intercept"]).lower()}'
+            intervals = gen_conf_int_case(body, f"WLS {name.removeprefix('wls_')} {sm_cov}",
+                                          f"let (m, _) = @regdiag.Wls::from_frame({fit_args})",
+                                          r, (sm_cov, mbt_cov))
+            ci = intervals["0.05"]
+            coefs = np.column_stack([r.params, r.bse, r.tvalues, r.pvalues, ci["ci_low"], ci["ci_high"]])
             covariance = np.asarray(r.cov_params())
             payload["covs"][sm_cov] = dict(
                 coefficients=[
@@ -461,6 +504,7 @@ def gen_wls():
                 cov_params=covariance.tolist(),
                 fvalue=f if math.isfinite(f) else None,
                 f_pvalue=f_p if math.isfinite(f_p) else None,
+                confidence_intervals=intervals,
             )
             coef_rows = ", ".join(mbt_floats(row) for row in coefs)
             body.append(f"""
@@ -481,7 +525,7 @@ test "golden WLS {name.removeprefix('wls_')} {sm_cov}" {{
   )
 }}
 """)
-            count += 1
+            count += 2
         write_json("wls", name.removeprefix("wls_"), payload)
     path = ROOT / "wls_golden_gen_test.mbt"
     path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
@@ -688,6 +732,7 @@ def iv_datasets():
 
 def gen_iv():
     import warnings
+    import statsmodels
     import statsmodels.api as sm
     from statsmodels.sandbox.regression.gmm import IV2SLS
 
@@ -710,17 +755,20 @@ def gen_iv():
         vals = dict(params=list(r.params), bse=list(r.bse), tvalues=list(r.tvalues), pvalues=list(r.pvalues),
                     rsquared=float(r.rsquared), ssr=float(r.ssr), fs_rsquared=float(fs.rsquared),
                     fs_f=float(np.squeeze(ft.fvalue)), fs_p=float(np.squeeze(ft.pvalue)))
-        payload[name] = vals
-        body.append(f"""
-///|
-test "golden iv {name}" {{
-  let (m, _) = @regdiag.Iv2sls::from_frame(
+        model_code = f"""let (m, _) = @regdiag.Iv2sls::from_frame(
     data_{name}(),
     "{ds['y']}",
     exog={mbt_strings(ds['x'])},
     endog={mbt_strings(ds['endog'])},
     instruments={mbt_strings(ds['inst'])},
-  )
+  )"""
+        intervals = gen_conf_int_case(body, f"2SLS {name}", model_code, r)
+        payload[name] = dict(**vals, statsmodels=statsmodels.__version__, scipy=scipy.__version__,
+                             confidence_intervals=intervals)
+        body.append(f"""
+///|
+test "golden iv {name}" {{
+  {model_code}
   check_vec("params", m.params, {mbt_floats(r.params)})
   check_vec("bse", m.bse(), {mbt_floats(r.bse)})
   check_vec("tvalues", m.tvalues(), {mbt_floats(r.tvalues)})
@@ -734,7 +782,7 @@ test "golden iv {name}" {{
     path = ROOT / "iv_golden_gen_test.mbt"
     path.write_text(HEADER + "".join(body), encoding="utf-8", newline="\n")
     print("wrote", path.relative_to(ROOT))
-    return len(payload)
+    return 2 * len(payload)
 
 
 # ---------------------------------------------------------------- Durbin-Watson bounds
@@ -789,6 +837,20 @@ test "golden dw bounds n={n} k'={kp}" {{
 test "golden dw bounds alpha=0.01" {{
   let (lo, hi) = @regdiag.dw_critical_bounds(30, 2, alpha=0.01)
   check_vec("bounds", [lo, hi], [{mbt_float(cl)}, {mbt_float(cu)}], tol=1.0e-8)
+}}
+""")
+    alpha = 0.95
+    cl, cu = bounds(20, 2, alpha)
+    payload["20_2_alpha95"] = dict(alpha=alpha, scipy=[cl, cu])
+    body.append(f"""
+///|
+test "golden DW report at alpha=0.95" {{
+  let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
+  let dw = m.durbin_watson_test(alpha={mbt_float(alpha)})
+  check_vec("bounds", [dw.lower, dw.upper], {mbt_floats([cl, cu])})
+  assert_false(m.diagnose().any(f => f.name == "Durbin-Watson" && f.flagged))
+  assert_true(m.diagnose(alpha={mbt_float(alpha)}).any(f => f.name == "Durbin-Watson" && f.flagged))
+  assert_true(m.summary(alpha={mbt_float(alpha)}).contains("95% bounds {cl:.3f} / {cu:.3f}"))
 }}
 """)
     write_json("dw_bounds", "dw_bounds", payload)
