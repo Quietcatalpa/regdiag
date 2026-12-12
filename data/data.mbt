@@ -99,15 +99,20 @@ fn check_unique(names : Array[String]) -> Unit raise DataError {
 ///|
 /// Parses UTF-8 CSV text with a header line into a numeric `DataFrame`.
 ///
+/// Pass the CSV contents as `text`. Read the file into a `String` first when
+/// starting with a file path.
 /// `na_values` replaces `default_na_values` and matches trimmed cell text.
-/// When `columns` is given, only those columns are converted (in header order),
-/// while every row's field count is still checked against the header width.
+/// By default every column is converted. Use `columns` to select numeric
+/// columns in header order and skip unused text columns. Every row's field
+/// count is still checked against the header width.
 /// Raises `DataError::EmptyInput` when no header record exists,
 /// `DataError::UnterminatedQuote` for an unclosed quote,
 /// `DataError::DuplicateColumn` for repeated trimmed headers,
 /// `DataError::RaggedRow` when a row has the wrong field count,
 /// `DataError::NotNumeric` when a converted cell is neither finite nor in `na_values`,
 /// and `DataError::UnknownColumn` when a requested name in `columns` is absent.
+/// Catch `@data.NotNumeric(line~, column~, text~)` to display the one-based
+/// physical line number, column name, and offending cell text.
 ///
 /// ```mbt check
 /// test {

@@ -20,25 +20,94 @@ Regression diagnostics for MoonBit: fit OLS, WLS, or 2SLS and get heteroskedasti
 
 ## Install
 
+From your MoonBit project's root (the directory with `moon.mod`), add the module from Mooncakes:
+
 ```bash
 moon add Quietcatalpa/regdiag
 ```
 
-The numerical packages (`regdiag`, `data`, `dist`, `linalg`) have no external dependencies: Householder QR, Cholesky/Jacobi linear algebra, and the normal, t, chi-square, and F distributions are implemented directly in this module. The CLI executable (`cmd/main`) and runnable example (`examples/wage_influence`) use `moonbitlang/x@0.5.10` for file and argument I/O.
-
-## Quick start (3 lines)
+Add the two package imports to the `moon.pkg` alongside your source file. For the examples below, use this `cmd/main/moon.pkg` in a project created with `moon new regdiag-demo`:
 
 ```moonbit
-let df = @data.parse_csv(csv_text)                       // NA cells stay missing, never zero
-let (m, cc) = @regdiag.Ols::from_frame(df, "wage", ["educ", "exper", "expersq"])
-println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary(), rows=cc.kept))
+import {
+  "Quietcatalpa/regdiag" @regdiag,
+  "Quietcatalpa/regdiag/data" @data,
+}
+
+pkgtype(kind: "executable")
 ```
+
+Use `@regdiag` for models and `@data` for CSV parsing in `.mbt` files.
+
+The numerical packages (`regdiag`, `data`, `dist`, `linalg`) have no external dependencies: Householder QR, Cholesky/Jacobi linear algebra, and the normal, t, chi-square, and F distributions are implemented directly in this module. The CLI executable (`cmd/main`) and runnable example (`examples/wage_influence`) use `moonbitlang/x@0.5.10` for file and argument I/O.
+
+### Use a local checkout offline
+
+Declare the dependency in your `moon.mod` (merge this entry into any existing `import` block):
+
+```moonbit
+import {
+  "Quietcatalpa/regdiag@0.2.0",
+}
+```
+
+From your project root, create a `moon.work` containing your project and the regdiag checkout. For an offline checkout with `moonbitlang/x` already available in its `.mooncakes` directory, add that dependency as a local workspace member too:
+
+```bash
+moon work init . "/path/to/regdiag"
+moon work use "/path/to/regdiag/.mooncakes/moonbitlang/x"
+```
+
+Use the same `moon.pkg` imports as above. The workspace resolves the declared modules from those local paths, so the examples can run with `--frozen`.
+
+## Quick start
+
+Replace `cmd/main/main.mbt` with the following program. It fits OLS with HC3 standard errors, skips the unused string column `label`, and drops rows with a missing response or predictor.
+
+```moonbit
+///|
+fn main {
+  let csv =
+    #|y,x,label
+    #|2,0,a
+    #|4,1,b
+    #|NA,2,c
+    #|8,3,d
+    #|9,4,e
+    #|12,5,f
+    #|14,6,g
+    #|21,7,h
+  let df = @data.parse_csv(csv, columns=["y", "x"])
+  let (model, cases) = @regdiag.Ols::from_frame(df, "y", ["x"])
+  println(
+    model.summary(
+      cov=@regdiag.CovType::HC3,
+      y_name="y",
+      missing_note=cases.summary(),
+      rows=cases.kept,
+    ),
+  )
+}
+```
+
+Run it from your project root with `moon run --frozen cmd/main`. The report starts with:
+
+```text
+Dependent Variable: y
+Method: Least Squares
+Included observations: 7
+Missing values: 1 of 8 rows dropped for missing values (y: 1)
+Coefficient covariance: HC3 (heteroskedasticity-robust)
+Confidence level: 95%
+```
+
+Pass `rows=cases.kept` to report influential observations by their original CSV data row (one-based, excluding the header). This example flags data row 8. Pass `missing_note=cases.summary()` to show dropped-row counts. See [Error handling](#error-handling) for an example that displays a CSV error with its line and column.
 
 ## Contents
 
 - [Quick start for reviewers / 评审快速上手](#quick-start-for-reviewers--评审快速上手)
 - [Install](#install)
-- [Quick start (3 lines)](#quick-start-3-lines)
+- [Quick start](#quick-start)
 - [API at a glance](#api-at-a-glance)
 - [Command line & OLS diagnostics](#command-line--ols-diagnostics)
 - [Chow test for a specified break](#chow-test-for-a-specified-break)
@@ -246,20 +315,82 @@ F-statistic                  25.6037
 Prob(F-statistic)           0.000000
 ```
 
-In MoonBit:
+For the library version, use the same package imports and replace `cmd/main/main.mbt` with this program. The fourth argument to `Wls::from_frame` is the name of the precision-weight column. Use `alpha=0.10` for 90% confidence intervals.
 
 ```moonbit
-let (m, cc) = @regdiag.Wls::from_frame(df, "wage", ["educ", "exper", "expersq"], "educ")
-println(m.summary(cov=HC3, y_name="wage", missing_note=cc.summary()))
+///|
+fn main {
+  let csv =
+    #|y,x,weight
+    #|2,0,1
+    #|4,1,2
+    #|5,2,NA
+    #|8,3,3
+    #|9,4,2
+    #|12,5,4
+    #|14,6,1
+    #|15,7,2
+  let df = @data.parse_csv(csv)
+  let (model, cases) = @regdiag.Wls::from_frame(df, "y", ["x"], "weight")
+  println(
+    model.summary(
+      cov=@regdiag.CovType::HC3,
+      y_name="y",
+      missing_note=cases.summary(),
+      alpha=0.10,
+    ),
+  )
+}
+```
+
+Run `moon run --frozen cmd/main`. The report starts with:
+
+```text
+Dependent Variable: y
+Method: Weighted Least Squares (WLS)
+Weight variable: weight
+Included observations: 7
+Missing values: 1 of 8 rows dropped for missing values (weight: 1)
+Coefficient covariance: HC3 (heteroskedasticity-robust)
+Confidence level: 90%
 ```
 
 ## Two-stage least squares (2SLS)
 
 Pass `--endog VAR,... --instruments VAR,...` to fit 2SLS with classical structural standard errors (`--robust` raises a usage error) and report the first-stage R² and F statistic per endogenous regressor (warning when `F < 10`). With `--json`, the report includes `"method": "2SLS"` and `"first_stage"`.
 
+In the library API, `exog` lists exogenous regressors, `endog` lists endogenous regressors, and `instruments` lists excluded instruments. Exogenous regressors are included in both stages automatically. Replace `cmd/main/main.mbt` with this program and run `moon run --frozen cmd/main`:
+
 ```moonbit
-let (iv, cc) = @regdiag.Iv2sls::from_frame(df, "y", exog=["w"], endog=["x"], instruments=["z1", "z2"])
-println(iv.summary(y_name="y", missing_note=cc.summary()))
+///|
+fn main {
+  let csv =
+    #|y,w,x,z1,z2
+    #|3.1,1,1.1,1,0
+    #|4.9,0,2,2,1
+    #|7.2,1,2.9,3,0
+    #|8.8,0,4.1,4,2
+    #|11.1,1,5,5,1
+    #|13.2,0,6.3,6,0
+    #|14.7,1,6.9,7,2
+    #|17.4,0,8.2,8,1
+  let df = @data.parse_csv(csv)
+  let (model, cases) = @regdiag.Iv2sls::from_frame(
+    df,
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  println(model.summary(y_name="y", missing_note=cases.summary()))
+}
+```
+
+The report ends with the first-stage test for the excluded instruments:
+
+```text
+First stage
+  x: R-squared = 0.9990, F(2, 4) = 1872.801, p = 0.0000
 ```
 
 ## Data format (CSV)
@@ -294,6 +425,32 @@ println(iv.summary(y_name="y", missing_note=cc.summary()))
 | `RegError` | `regdiag` | Collinear regressor (`Collinear`), too few observations (`TooFewObservations`), or invalid `alpha`/split/lag/index (`Shape`) |
 | `WeightError` | `regdiag` | WLS weight vector length mismatch (`WeightLength`) or nonpositive/nonfinite weight (`InvalidWeight`) |
 | `CliError` | `cli` | Invalid flags, unreadable file, CSV error, or unestimable model (`Usage(msg)`) |
+
+Catch errors in your entry point to display their details. For this CSV-only example, replace the `@regdiag` import in `cmd/main/moon.pkg` with `"moonbitlang/core/debug",` and keep the `@data` import. Run this `cmd/main/main.mbt` with `moon run --frozen cmd/main`:
+
+```moonbit
+///|
+fn main {
+  let _ = @data.parse_csv("y,x\n1,oops\n") catch {
+    @data.NotNumeric(line~, column~, text~) => {
+      println(
+        "CSV line \{line}, column \{column}: expected a number, got \{text}",
+      )
+      return
+    }
+    err => {
+      println("CSV error: \{@debug.to_string(err)}")
+      return
+    }
+  }
+}
+```
+
+```text
+CSV line 2, column x: expected a number, got oops
+```
+
+CSV errors use one-based physical line numbers, which include the header and blank lines. For `Wls::from_frame`, `@regdiag.InvalidWeight(row~)` gives a zero-based index into the original data records. Display `row + 1` to use the same numbering as the OLS report.
 
 ## Exact Durbin-Watson bounds
 
@@ -374,7 +531,7 @@ AI tools were used to help write code, tests, and documentation. The choice of t
 ### References
 
 * statsmodels 0.15.0 — reference implementation for the golden tests (BSD-3-Clause); SciPy 1.15.3 for distributions (BSD-3-Clause). No code is copied.
-* statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references for square-root weighting, HC covariance on the weighted design, and R² (BSD-3-Clause). `examples/wage.csv`, `examples/quickstart/wage.csv`, and the synthetic fixtures are distributed under this project's MIT license.
+* statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references for square-root weighting, HC covariance on the weighted design, and R² (BSD-3-Clause). `examples/wage.csv`, `examples/quickstart/wage.csv`, the inline CSV examples, and the synthetic fixtures are distributed under this project's MIT license.
 * statsmodels 0.15.0 `LikelihoodModelResults.conf_int` (`use_t` defaults) and SciPy 1.15.3 `scipy.stats.t.isf` / `norm.isf` (BSD-3-Clause).
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
 * J. G. MacKinnon, H. White (1985), "Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties", *Journal of Econometrics* 29 — HC1–HC3.

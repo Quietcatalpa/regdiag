@@ -136,7 +136,9 @@ pub fn Wls::fit(
 /// `weight_name` from `df`, adding an intercept column `const` unless
 /// `intercept=false`.
 ///
-/// An invalid weight reports its zero-based row index in the original table.
+/// Rows with missing weights are counted in the returned `CompleteCases`.
+/// Retained weights must be finite and strictly positive. `InvalidWeight`
+/// reports the zero-based row index in the original table.
 /// Raises `@data.DataError`, `@linalg.LinalgError`, `WeightError`, or `RegError`.
 ///
 /// ```mbt check

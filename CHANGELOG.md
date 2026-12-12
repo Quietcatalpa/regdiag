@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Documented Mooncakes installation and offline workspace setup, and added runnable consumer examples for OLS, WLS, 2SLS, and CSV error handling.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

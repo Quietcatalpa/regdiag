@@ -199,8 +199,9 @@ fn iv_first_stage(
 ///|
 /// Fits 2SLS from `df`: `exog` are exogenous regressors (an intercept `const`
 /// is added unless `intercept=false`), `endog` are endogenous regressors, and
-/// `instruments` are the excluded instruments. Rows missing any variable are
-/// dropped via listwise deletion.
+/// `instruments` are the excluded instruments. Exogenous regressors are
+/// included in both stages automatically. Rows missing any model variable
+/// are dropped via listwise deletion.
 ///
 /// Raises `@data.DataError`, `@linalg.LinalgError`, or `RegError` (`Shape`,
 /// `TooFewObservations`, `Collinear`).

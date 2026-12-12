@@ -206,8 +206,12 @@ fn write_diagnostics(
 ///
 /// `y_name` labels the dependent variable (default `"y"`), `missing_note`
 /// displays dropped-row information (such as `CompleteCases::summary()`), and
-/// `rows`, `gq_sort`, `bg_lags`, `chow_break`, `chow_sort`, and `alpha` are
-/// forwarded to `Ols::diagnose`.
+/// `rows` maps fitted observations to zero-based original data row indices.
+/// Pass `CompleteCases::kept` so that displayed Cook's distance row numbers
+/// refer to the original data records, numbered from one after the header.
+/// With no mapping, the reported numbers refer to the fitted sample.
+/// `gq_sort`, `bg_lags`, `chow_break`, `chow_sort`, and `alpha` are forwarded
+/// to `Ols::diagnose`.
 /// Raises `RegError::Shape` unless `0 < alpha < 1`, or `RegError` from a
 /// requested Chow test.
 ///
