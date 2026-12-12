@@ -1,51 +1,60 @@
 ///|
 fn add_score_outer_product(
-  meat : @linalg.Mat,
+  covariance : @linalg.Mat,
   score_sum : FixedArray[Double],
   weight : Double,
 ) -> Unit {
-  for a in 0..<meat.rows {
+  for a in 0..<covariance.rows {
     let scaled = weight * score_sum[a]
     for b in 0..<=a {
-      let value = meat.at(a, b) + scaled * score_sum[b]
-      meat.set(a, b, value)
-      meat.set(b, a, value)
+      let value = covariance.at(a, b) + scaled * score_sum[b]
+      covariance.set(a, b, value)
+      covariance.set(b, a, value)
     }
   }
 }
 
 ///|
-fn Ols::hac_meat(self : Ols, maxlags : UInt32) -> @linalg.Mat {
-  // Sum the outer products of zero-padded moving sums of x_i * e_i.
+fn Ols::hac_covariance(self : Ols, maxlags : UInt32) -> @linalg.Mat {
+  // Sum the outer products of zero-padded moving sums of covariance scores.
   // Two scores h rows apart share width - h windows, yielding Bartlett weights.
   let width = maxlags.to_double() + 1.0
   let window = width.min(self.nobs.to_double()).to_int()
   let weight = 1.0 / width
-  let meat = @linalg.Mat::zeros(self.k, self.k)
+  let covariance = @linalg.Mat::zeros(self.k, self.k)
+  let history : Array[FixedArray[Double]] = []
   let score_sum = FixedArray::make(self.k, 0.0)
   for i in 0..<self.nobs {
-    for j in 0..<self.k {
-      if i >= window {
-        let old = i - window
-        score_sum[j] = score_sum[j] - self.x.at(old, j) * self.resid[old]
+    let slot = i % window
+    let score = self.covariance_score(i, self.resid[i])
+    if i >= window {
+      let leaving = history[slot]
+      for j in 0..<self.k {
+        score_sum[j] = score_sum[j] - leaving[j]
       }
-      score_sum[j] = score_sum[j] + self.x.at(i, j) * self.resid[i]
+      history[slot] = score
+    } else {
+      history.push(score)
     }
-    add_score_outer_product(meat, score_sum, weight)
+    for j in 0..<self.k {
+      score_sum[j] = score_sum[j] + score[j]
+    }
+    add_score_outer_product(covariance, score_sum, weight)
   }
   // If the window exceeds the sample, count identical full-sample windows once.
   if width > self.nobs.to_double() {
     add_score_outer_product(
-      meat,
+      covariance,
       score_sum,
       1.0 - self.nobs.to_double() * weight,
     )
   }
   for i in (self.nobs - window)..<(self.nobs - 1) {
+    let leaving = history[i % window]
     for j in 0..<self.k {
-      score_sum[j] = score_sum[j] - self.x.at(i, j) * self.resid[i]
+      score_sum[j] = score_sum[j] - leaving[j]
     }
-    add_score_outer_product(meat, score_sum, weight)
+    add_score_outer_product(covariance, score_sum, weight)
   }
-  meat
+  covariance
 }

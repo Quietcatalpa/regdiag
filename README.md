@@ -481,6 +481,10 @@ The library test suite passes on MoonBit's `wasm-gc`, `js` (Node.js), and `wasm`
 * **2SLS** — over-identified, just-identified, and weak-instrument designs against statsmodels `IV2SLS`, plus first-stage F against `OLS.f_test`.
 * **Coefficient confidence intervals** — 159 fit, covariance, and alpha combinations (`0.01`, `0.05`, `0.10`) across OLS, WLS, and 2SLS within a relative `1e-9`.
 * **Durbin-Watson bounds** — against SciPy (`quad` + `brentq`) and the published Savin-White table.
+* **Random differential tests** — 216 generated cases from NumPy's PCG64 generator with seed `20261212` run as part of `moon test --frozen`. The suite covers 84 OLS, 72 WLS, and 60 2SLS designs with 18–64 observations, 1–6 coefficients, with and without intercepts, and varied collinearity, heteroskedasticity, and serial correlation.
+  * Every OLS and WLS design checks NonRobust, HC0–HC3, and Bartlett HAC with a sampled lag from 0–8, including full covariance matrices, coefficient inference, and overall F tests. The 2SLS cases check classical structural inference and first-stage statistics with one or two endogenous regressors and just- or over-identified designs. Confidence levels are sampled at 90%, 95%, and 99%.
+  * OLS cases check Wald F, Breusch-Godfrey, Goldfeld-Quandt in all three directions, Chow, Ramsey RESET, Jarque-Bera, VIF, and per-observation influence. Designs with intercepts also check both Breusch-Pagan variants, White, and the exact Durbin-Watson bounds via SciPy. The Durbin-Watson statistic is checked in every OLS case.
+  * The suite uses the existing `1e-9` relative tolerance and near-zero vector floor, and `1e-8` for exact Durbin-Watson bounds. Degrees of freedom, counts, and decisions are checked exactly. For one-predictor designs without an intercept, regdiag returns VIF 1, the value for an empty auxiliary model, which statsmodels does not evaluate. The random DFBETAS fixtures use the statsmodels SVD pseudoinverse to compute the coefficient changes directly and statsmodels leave-one-out estimates for the residual variances. This avoids cancellation when statsmodels subtracts nearly equal coefficients in its DFBETAS property.
 
 ```bash
 python -m pip install -r tools/requirements.txt   # only to regenerate golden data
@@ -535,6 +539,7 @@ AI tools were used to help write code, tests, and documentation. The choice of t
 ### References
 
 * statsmodels 0.15.0 — reference implementation for the golden tests (BSD-3-Clause); SciPy 1.15.3 for distributions (BSD-3-Clause). No code is copied.
+* NumPy 2.2.6 `Generator` with `PCG64` (BSD-3-Clause) — seeded synthetic data in `testdata/golden/random/` (MIT).
 * statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references for square-root weighting, HC covariance on the weighted design, and R² (BSD-3-Clause). `examples/wage.csv`, `examples/quickstart/wage.csv`, the inline CSV examples, and the synthetic fixtures are distributed under this project's MIT license.
 * statsmodels 0.15.0 `LikelihoodModelResults.conf_int` (`use_t` defaults) and SciPy 1.15.3 `scipy.stats.t.isf` / `norm.isf` (BSD-3-Clause).
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.

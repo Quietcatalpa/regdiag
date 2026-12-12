@@ -7,9 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added 216 seeded differential regression cases using statsmodels and SciPy references to the regular test suite.
+
 ### Changed
 
 - Documented Mooncakes installation and offline workspace setup, and added runnable consumer examples for OLS, WLS, 2SLS, and CSV error handling.
+
+### Fixed
+
+- Form OLS and WLS robust covariance matrices from QR-transformed scores to improve Wald F and tail p-value accuracy on nearly collinear designs.
 
 ## [0.2.0] - 2026-12-12
 

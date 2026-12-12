@@ -158,6 +158,7 @@ pub struct Ols {
   ssr : Double
   centered_tss : Double
   uncentered_tss : Double
+  // private fields
 }
 pub fn Ols::aic(Self) -> Double
 pub fn Ols::bic(Self) -> Double

@@ -79,6 +79,7 @@ pub struct Ols {
   ssr : Double
   centered_tss : Double
   uncentered_tss : Double
+  priv r : @linalg.Mat
 }
 
 ///|
@@ -146,6 +147,7 @@ pub fn Ols::fit(
     ssr,
     centered_tss,
     uncentered_tss,
+    r: qr.r,
   }
 }
 
@@ -347,32 +349,21 @@ pub fn Ols::cov_params(self : Ols, cov : CovType) -> @linalg.Mat {
       out
     }
     HAC(maxlags=0) => self.cov_params(HC0)
-    HAC(maxlags~) => self.sandwich(self.hac_meat(maxlags))
+    HAC(maxlags~) => self.hac_covariance(maxlags)
     HC0 | HC1 | HC2 | HC3 => {
-      // sandwich (X'X)^-1 X' diag(w) X (X'X)^-1
-      let w = FixedArray::makei(self.nobs, i => {
-        let e2 = self.resid[i] * self.resid[i]
-        match cov {
-          HC2 => e2 / (1.0 - self.leverage[i])
-          HC3 => e2 / ((1.0 - self.leverage[i]) * (1.0 - self.leverage[i]))
-          _ => e2
-        }
-      })
-      let meat = @linalg.Mat::zeros(k, k)
-      for i in 0..<self.nobs {
-        for a in 0..<k {
-          let xa = self.x.at(i, a) * w[i]
-          for b in 0..<k {
-            meat.data[a * k + b] = meat.data[a * k + b] + xa * self.x.at(i, b)
-          }
-        }
+      let out = @linalg.Mat::zeros(k, k)
+      let weight = if cov == HC1 {
+        self.nobs.to_double() / self.df_resid()
+      } else {
+        1.0
       }
-      let out = self.sandwich(meat)
-      if cov == HC1 {
-        let factor = self.nobs.to_double() / self.df_resid()
-        for i in 0..<(k * k) {
-          out.data[i] = out.data[i] * factor
+      for i in 0..<self.nobs {
+        let residual = match cov {
+          HC2 => self.resid[i] / (1.0 - self.leverage[i]).sqrt()
+          HC3 => self.resid[i] / (1.0 - self.leverage[i])
+          _ => self.resid[i]
         }
+        add_score_outer_product(out, self.covariance_score(i, residual), weight)
       }
       out
     }
@@ -380,10 +371,26 @@ pub fn Ols::cov_params(self : Ols, cov : CovType) -> @linalg.Mat {
 }
 
 ///|
-fn Ols::sandwich(self : Ols, meat : @linalg.Mat) -> @linalg.Mat {
-  self.xtx_inv.mul(meat).mul(self.xtx_inv) catch {
-    _ => panic()
+fn Ols::covariance_score(
+  self : Ols,
+  i : Int32,
+  residual : Double,
+) -> FixedArray[Double] {
+  // Solve R' q_i = x_i and R s_i = q_i before accumulating the sandwich.
+  // This avoids multiplying the outer products by (X'X)^-1 on both sides.
+  let score = self.x.row(i)
+  for a in 0..<self.k {
+    let mut value = score[a]
+    for b in 0..<a {
+      value = value - self.r.at(b, a) * score[b]
+    }
+    score[a] = value / self.r.at(a, a)
   }
+  @linalg.solve_upper(self.r, score)
+  for a in 0..<self.k {
+    score[a] = score[a] * residual
+  }
+  score
 }
 
 ///|

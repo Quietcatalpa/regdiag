@@ -1059,10 +1059,8 @@ test "golden iv {name}" {{
 
 
 # ---------------------------------------------------------------- Durbin-Watson bounds
-def gen_dw_bounds():
-    """Reference critical values computed independently with SciPy (quad +
-    brentq on Imhof's formula); the published Savin-White 5% table values
-    (3 decimals) are checked as well."""
+def dw_bounds_reference(n, kp, alpha):
+    """Reference quantiles from SciPy quad + brentq on Imhof's formula."""
     from scipy import integrate, optimize
 
     def imhof_neg(lam):
@@ -1076,14 +1074,15 @@ def gen_dw_bounds():
         val, _ = integrate.quad(f, 0, np.inf, limit=1000, epsabs=1e-14, epsrel=1e-12)
         return 0.5 - val / np.pi
 
-    def bounds(n, kp, alpha):
-        k = kp + 1
-        nu = 2 * (1 - np.cos(np.pi * np.arange(1, n) / n))
-        lo, hi = nu[: n - k], nu[k - 1:]
-        cl = optimize.brentq(lambda c: imhof_neg(lo - c) - alpha, lo.min() + 1e-12, lo.max() - 1e-12, xtol=1e-14)
-        cu = optimize.brentq(lambda c: imhof_neg(hi - c) - alpha, hi.min() + 1e-12, hi.max() - 1e-12, xtol=1e-14)
-        return cl, cu
+    k = kp + 1
+    nu = 2 * (1 - np.cos(np.pi * np.arange(1, n) / n))
+    lo, hi = nu[: n - k], nu[k - 1:]
+    cl = optimize.brentq(lambda c: imhof_neg(lo - c) - alpha, lo.min() + 1e-12, lo.max() - 1e-12, xtol=1e-14)
+    cu = optimize.brentq(lambda c: imhof_neg(hi - c) - alpha, hi.min() + 1e-12, hi.max() - 1e-12, xtol=1e-14)
+    return cl, cu
 
+
+def gen_dw_bounds():
     # published 5% values (Savin and White 1977)
     table = {(15, 1): (1.077, 1.361), (20, 1): (1.201, 1.411), (20, 2): (1.100, 1.537),
              (30, 1): (1.352, 1.489), (30, 2): (1.284, 1.567), (50, 2): (1.462, 1.628),
@@ -1091,7 +1090,7 @@ def gen_dw_bounds():
     body = []
     payload = {}
     for (n, kp), (tl, tu) in table.items():
-        cl, cu = bounds(n, kp, 0.05)
+        cl, cu = dw_bounds_reference(n, kp, 0.05)
         payload[f"{n}_{kp}"] = dict(scipy=[cl, cu], table=[tl, tu])
         body.append(f"""
 ///|
@@ -1103,7 +1102,7 @@ test "golden dw bounds n={n} k'={kp}" {{
   assert_true((lo - {mbt_float(tl)}).abs() < 0.0005 && (hi - {mbt_float(tu)}).abs() < 0.0005)
 }}
 """)
-    cl, cu = bounds(30, 2, 0.01)
+    cl, cu = dw_bounds_reference(30, 2, 0.01)
     payload["30_2_alpha01"] = [cl, cu]
     body.append(f"""
 ///|
@@ -1113,7 +1112,7 @@ test "golden dw bounds alpha=0.01" {{
 }}
 """)
     alpha = 0.95
-    cl, cu = bounds(20, 2, alpha)
+    cl, cu = dw_bounds_reference(20, 2, alpha)
     payload["20_2_alpha95"] = dict(alpha=alpha, scipy=[cl, cu])
     body.append(f"""
 ///|
@@ -1134,6 +1133,8 @@ test "golden DW report at alpha=0.95" {{
 
 
 def main():
+    from gen_random_golden import gen_random
+
     n = gen_dist()
     print(f"{n} golden value(s)")
     print(f"{gen_ols()} OLS golden test(s)")
@@ -1148,6 +1149,7 @@ def main():
     print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
     print(f"{gen_iv()} 2SLS golden test(s)")
     print(f"{gen_dw_bounds()} Durbin-Watson bound golden test(s)")
+    print(f"{gen_random()} random differential golden test(s)")
 
 
 if __name__ == "__main__":
