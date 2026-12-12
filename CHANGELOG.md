@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 
 - `Ols::chow(split=, sort_by=)` and `ChowTest` to test coefficient equality across a specified break, with `chow_break=` and `chow_sort=` in `Ols::diagnose`, `Ols::summary`, and `Ols::to_json`, plus `--chow-break N` and `--chow-sort VAR` in the CLI.
