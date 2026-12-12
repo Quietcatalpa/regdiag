@@ -465,7 +465,9 @@ Textbooks print Durbin-Watson critical values in tables for a few `(n, k')` pair
 
 ## How it is verified
 
-`tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to `testdata/golden/` and `*_golden_gen_test.mbt`, and `tools/gen_csv_golden.py` generates `testdata/golden/csv/records.json` and `data/csv_golden_gen_test.mbt` from Python's `csv` module. All checks below run under `moon test --frozen`:
+The library test suite passes on MoonBit's `wasm-gc`, `js` (Node.js), and `wasm` backends. CI tests all three on Ubuntu and also runs an experimental, non-blocking `native` job. CLI tests use an injected file reader. Running the `cmd/main` executable and the `examples/wage_influence` example requires a host that provides file access through `moonbitlang/x/fs`.
+
+`tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to `testdata/golden/` and `*_golden_gen_test.mbt`, and `tools/gen_csv_golden.py` generates `testdata/golden/csv/records.json` and `data/csv_golden_gen_test.mbt` from Python's `csv` module. All checks below run on each tested backend:
 
 * **CSV parser** — 8 record-splitting fixtures in `data/csv_golden_gen_test.mbt` (quoted commas, escaped quotes, UTF-8 BOM, CRLF, trailing blank lines, embedded CR/LF/CRLF in quotes, quoted empty records, and combined Excel-style inputs) checked against Python's `csv.reader`, plus 18 unit tests in `data/data_test.mbt` and CLI tests for `--na` and unused text columns.
 * **Reviewer quick start** — one OLS/HC3 case checks coefficient inference, R², and both heteroskedasticity p-values against statsmodels 0.15.0 and SciPy 1.15.3 within a relative `1e-9`, plus key lines from [expected_output.txt](examples/quickstart/expected_output.txt).
@@ -483,7 +485,9 @@ Textbooks print Durbin-Watson critical values in tables for a few `(n, k')` pair
 ```bash
 python -m pip install -r tools/requirements.txt   # only to regenerate golden data
 python tools/gen_golden.py
-moon test --frozen
+moon test --frozen --target wasm-gc
+moon test --frozen --target js
+moon test --frozen --target wasm
 ```
 
 ### Coverage
