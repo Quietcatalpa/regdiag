@@ -605,14 +605,12 @@ test "CLI checks help and errors in argument order before reading" {
 }
 
 ///|
-test "CLI uses last option values and consumes option-like values" {
+test "CLI uses last option values" {
   let args = ["--data", "d.csv", "--y", "y", "--x", "x1"]
   let expected = run(args + ["--robust", "HC3"])
   let paths : Array[String] = []
   let result = @cli.run(
-    ["--data", "missing.csv", "--robust", "bad"] +
-    args +
-    ["--robust", "HC3", "--ignored", "--help", "--instruments", "--json"],
+    ["--data", "missing.csv", "--robust", "bad"] + args + ["--robust", "HC3"],
     path => {
       paths.push(path)
       csv
@@ -755,4 +753,28 @@ test "CLI supports hc0, hc2, and 2SLS or GQ with --no-intercept" {
     "--data", "d.csv", "--y", "y", "--x", "x1", "--no-intercept", "--gq-sort", "x1",
   ])
   assert_true(gq_no_const.contains("Goldfeld-Quandt (sorted by x1)"))
+}
+
+///|
+test "reject misspelled robust flag instead of reporting ordinary errors" {
+  assert_eq(
+    run(["--data", "d.csv", "--y", "y", "--x", "x1", "--robus", "hc3"]),
+    "error: unknown option --robus",
+  )
+}
+
+///|
+test "do not consume an output flag as a missing option value" {
+  assert_eq(
+    run(["--data", "d.csv", "--y", "y", "--x", "--json"]),
+    "error: --x requires a value",
+  )
+}
+
+///|
+test "instruments without an endogenous variable must not silently run OLS" {
+  assert_eq(
+    run(["--data", "d.csv", "--y", "y", "--x", "x1", "--instruments", "z"]),
+    "error: --instruments requires --endog",
+  )
 }

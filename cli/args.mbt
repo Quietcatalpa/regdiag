@@ -130,7 +130,17 @@ fn scan_args(argv : Array[String]) -> ScannedArgs raise CliError {
         if !a.has_prefix("--") || i + 1 >= argv.length() {
           raise Usage("unexpected argument \"\{a}\"\n" + usage)
         }
-        opts[a.clamped_view(start=2).to_owned()] = argv[i + 1]
+        let key = a.clamped_view(start=2).to_owned()
+        guard [
+          "data", "y", "x", "na", "alpha", "robust", "hac-lags", "weights", "endog",
+          "instruments", "gq-sort", "bg-lags", "chow-break", "chow-sort",
+        ].contains(key) else {
+          raise Usage("unknown option \{a}")
+        }
+        if argv[i + 1].has_prefix("--") || argv[i + 1] == "-h" {
+          raise Usage("\{a} requires a value")
+        }
+        opts[key] = argv[i + 1]
         i = i + 2
       }
     }
@@ -227,6 +237,9 @@ fn prepare_model(
   let is_ols = weights is None && endog is None
   if weights is Some(_) && (endog is Some(_) || raw_instruments is Some(_)) {
     raise Usage("--weights cannot be combined with --endog or --instruments")
+  }
+  if raw_instruments is Some(_) && endog is None {
+    raise Usage("--instruments requires --endog")
   }
   if !is_ols && (gq_var is Some(_) || lag_arg is Some(_)) {
     raise Usage("--gq-sort and --bg-lags are only supported for OLS")

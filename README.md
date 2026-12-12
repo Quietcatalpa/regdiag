@@ -1,5 +1,7 @@
 # regdiag
 
+[中文说明：README_zh.md](README_zh.md)
+
 Regression diagnostics for MoonBit: fit OLS, WLS, or 2SLS and get heteroskedasticity, autocorrelation, functional form, collinearity, influence, normality, and structural break tests—each with plain conclusions and statsmodels-verified numbers.
 
 ## Quick start for reviewers / 评审快速上手
@@ -161,6 +163,8 @@ Details on key behaviors:
 - Conclusions flag tests with `p < alpha` and use exact Durbin-Watson bounds at `alpha`; VIF (`> 10`), Cook's D (`> 4/n`), and first-stage F (`< 10`) use their own cutoffs.
 
 ## Command line & OLS diagnostics
+
+Unknown option names and flags supplied in place of values are rejected. Use `--instruments` only with `--endog`.
 
 The bundled `examples/wage.csv` dataset contains 526 synthetic wage records with three missing cells.
 
@@ -503,6 +507,37 @@ moon test --enable-coverage --frozen
 moon coverage analyze --frozen
 moon coverage report
 ```
+
+## Performance against statsmodels
+
+Run `python tools/compare.py` with [the pinned dependencies](tools/requirements.txt)
+and MoonBit dependencies cached. [Recorded output](tools/compare/results.csv).
+Measured on the author's Windows laptop, Moon 0.1.20261207, Node 24.15.0,
+release mode, NumPy 2.2.6 and SciPy 1.15.3. Both sides use the same synthetic
+inputs (multiplicative generator, seed 20261212, multiplier 48271, modulus
+2147483647). Times exclude input generation, startup and compilation. We use
+one warmup and the median of three measurements, with single-threaded BLAS.
+
+Each run fits OLS with k columns including the intercept, then evaluates
+Breusch–Pagan, White, Durbin–Watson, Breusch–Godfrey (10 lags), RESET (power 3),
+Jarque–Bera, VIF and influence diagnostics. Both implementations use closed-form
+case deletion for DFBETAS and DFFITS (NumPy on the statsmodels 0.15.0 side).
+We exclude exact DW bounds, which have no matching statsmodels call, and report
+formatting. Ten numerical checks per case must agree within 1e-8 absolute/relative
+tolerance before the script prints a row.
+
+| n | k | statsmodels (ms) | wasm-gc (ms) | JS (ms) |
+|---:|---:|---:|---:|---:|
+| 1000 | 5 | 8.8948 | 5.1240 | 12.3768 |
+| 1000 | 10 | 14.8190 | 22.9889 | 47.8722 |
+| 10000 | 5 | 32.1941 | 48.2594 | 101.8827 |
+| 10000 | 10 | 93.4037 | 239.0122 | 530.4574 |
+| 100000 | 5 | 336.4147 | 795.5696 | 1395.9174 |
+| 100000 | 10 | 1427.0230 | 5787.0353 | 9180.4718 |
+
+The smallest design ran faster on wasm-gc than in Python here. At 100,000 rows
+and 10 columns the Python reference took about a quarter of the wasm-gc time.
+This is a comparison of the whole battery, not just fitting.
 
 ## Cook's distance screening benchmark
 

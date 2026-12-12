@@ -1,0 +1,156 @@
+# regdiag
+
+[English](README.md) · [评审任务](examples/quickstart/REQUEST.md) · [更新记录](CHANGELOG.md)
+
+用 MoonBit 拟合 OLS、WLS 和两阶段最小二乘模型，生成可读的回归报告或 JSON。OLS 报告同时给出设定、异方差、自相关、共线性和异常观测诊断。
+
+## 评审快速上手
+
+用教育年限和工作经验解释工资。样例有 30 条记录，其中一人的工资缺失。程序应保留 29 人，用 HC3 计算标准误，并把有影响的观测映射回原始数据行。
+
+安装 [MoonBit](https://www.moonbitlang.com/download)（验证版本 0.1.20261207），下载[仓库源码](https://github.com/Quietcatalpa/regdiag)，进入包含 `moon.mod` 的根目录。首次运行需要能下载依赖，或已有 `moonbitlang/x@0.5.10` 缓存。按所用终端选一条命令运行。
+
+```bash
+sh examples/quickstart/run.sh
+```
+
+```powershell
+.\examples\quickstart\run.ps1
+```
+
+脚本把 [request.txt](examples/quickstart/request.txt) 中的参数传给命令行程序，统一换行符后，逐字比较[预期输出](examples/quickstart/expected_output.txt)。成功时显示 `OK: output matches expected_output.txt`。要查看原始结果，直接运行下方命令。
+
+```bash
+moon run --frozen cmd/main -- --data examples/quickstart/wage.csv --y wage --x educ,exper --robust hc3
+```
+
+先看 `Included observations: 29`，再看教育年限的系数 0.326255 和 HC3 标准误 0.204014。这里换用 HC3 会改变推断，OLS 系数保持不变。报告标记了第 28 条记录，建议核查数据并比较保留和剔除该观测的结果。
+
+## 作为依赖安装
+
+在自己的 MoonBit 项目根目录运行 `moon add Quietcatalpa/regdiag`。本次验证使用的发布版本为 `0.2.0`，本文的评审脚本和未发布修复以仓库源码为准。离线使用时，在 `moon.mod` 的 `import` 中声明 `"Quietcatalpa/regdiag@0.2.0"`，并在 `moon.work` 中列出当前项目、仓库和已缓存的 x 模块路径，详见[本地工作区配置](README.md#use-a-local-checkout-offline)。
+
+将下列依赖合并到 `cmd/main/moon.pkg`。
+
+```moonbit
+import {
+  "Quietcatalpa/regdiag" @regdiag,
+  "Quietcatalpa/regdiag/data" @data,
+}
+
+pkgtype(kind: "executable")
+```
+
+### 最小示例
+
+将下面的程序保存到 `cmd/main/main.mbt`，在自己的项目根目录运行 `moon run --frozen cmd/main`。
+
+```moonbit
+///|
+fn main {
+  let csv =
+    #|y,x,label
+    #|2,0,a
+    #|4,1,b
+    #|NA,2,c
+    #|8,3,d
+    #|9,4,e
+    #|12,5,f
+    #|14,6,g
+    #|21,7,h
+  let df = @data.parse_csv(csv, columns=["y", "x"])
+  let (model, cases) = @regdiag.Ols::from_frame(df, "y", ["x"])
+  println(
+    model.summary(
+      cov=@regdiag.CovType::HC3,
+      y_name="y",
+      missing_note=cases.summary(),
+      rows=cases.kept,
+    ),
+  )
+}
+```
+
+报告开头如下。
+
+```text
+Dependent Variable: y
+Method: Least Squares
+Included observations: 7
+Missing values: 1 of 8 rows dropped for missing values (y: 1)
+Coefficient covariance: HC3 (heteroskedasticity-robust)
+Confidence level: 95%
+```
+
+
+## 模型与诊断
+
+| 要解决的问题 | 入口或选项 | 如何读结果 |
+|---|---|---|
+| 条件均值的线性关系 | `Ols::from_frame`、`Ols::fit` | 默认含截距的命令行模型可用 `--no-intercept` 改为过原点 |
+| 方差随观测而变 | `--robust hc0` 至 `hc3` | 调整协方差矩阵，稳健推断使用正态近似 |
+| 误差可能同时存在异方差和序列相关 | `--robust hac --hac-lags 4` | 按完整样本的行序计算 Bartlett 加权的 Newey–West 协方差，不做小样本修正 |
+| 已知相对精度 | `--weights VAR` | WLS 要求权重有限且严格为正，支持 HC 和 HAC |
+| 解释变量内生 | `--endog X --instruments Z` | `--x` 指定外生变量，自动进入两阶段。第一阶段 F 小于 10 时给出提示，不能据此确定工具变量有效 |
+| 已知断点 | `--chow-break N`，可配 `--chow-sort VAR` | 用完整样本前 N 行和其余各行比较系数，每段观测数须超过系数个数 |
+
+`--alpha` 默认为 0.05。OLS 的 Breusch–Pagan 和 White 检验针对异方差，Goldfeld–Quandt 可用 `--gq-sort` 指定排序变量。Breusch–Godfrey 可用 `--bg-lags` 指定滞后阶数。RESET 检查函数形式，Jarque–Bera 检查残差正态性。VIF 超过 10 或 Cook 距离超过 4/n 时提示复核。诊断结果受样本大小和模型设定影响。
+
+HAC 的滞后阶数必须小于完整观测数，设为 0 等价于 HC0。省略时按 `floor(4*(n/100)^(2/9))` 选阶并限制在 n−1 以内。2SLS 目前提供经典结构方程标准误，不接受 `--robust`。单独给出 `--instruments` 会报错。
+
+### 在仓库内试用
+
+以下三个例子分别演示异方差与自相关诊断、HAC 推断和已知断点检验。加上 `--json` 可读取结构化结果。
+
+```bash
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
+moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --chow-break 260 --chow-sort educ
+```
+
+### CSV 与错误处理
+
+CSV 首行是列名。支持 UTF-8 BOM、双引号、引号内换行和 CRLF。程序只转换选中的列，未使用的文本列可以保留。空值、`NA`、`N/A`、`NaN`、`nan`、`.`、`NULL`、`null` 默认视为缺失，`--na` 可替换标记集合。缺失值按模型变量整行剔除。列数不符、非法数值、未知选项和未给值的选项会报错。
+
+在库中使用 `cases.kept` 对照原数据行。`RegError` 区分共线性、样本量不足和维度错误，`WeightError` 报告权重长度或取值异常。详见[接口](pkg.generated.mbti)与[数据读取](data/pkg.generated.mbti)。
+
+### Durbin–Watson 临界值
+
+对带截距模型，`durbin_watson_test` 在指定显著性水平计算正一阶自相关检验的上下界。统计量低于下界时支持正自相关，高于上界时证据不足，两界之间无法判定。程序用 Imhof 积分、Gauss–Kronrod 求积和求根计算临界值，能覆盖教材表格以外的样本量，大样本耗时较长。
+
+## 验证
+
+本轮每个后端均通过 665 项测试。CI 还配置了实验性的 native 任务，其失败不会阻塞其他后端。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
+
+```bash
+moon fmt --check
+moon check --frozen --deny-warn
+moon test --frozen --target wasm-gc
+moon test --frozen --target js
+moon test --frozen --target wasm
+```
+
+[随机对照数据](testdata/golden/random/)覆盖 84 个 OLS、72 个 WLS 和 60 个 2SLS 设计，种子为 20261212。与 statsmodels 0.15.0 和 SciPy 1.15.3 对照，常规数值检查采用相对容差 1e-9 并处理接近零的值，DW 临界值容差为 1e-8。自由度和判定逐项精确比较。
+
+## 性能
+
+安装[指定版本的 Python 依赖](tools/requirements.txt)后，在源码根目录运行 `python tools/compare.py`。[保留的实测结果](tools/compare/results.csv)按毫秒计。作者的 Windows 笔记本使用 Moon 0.1.20261207、Node 24.15.0、NumPy 2.2.6、SciPy 1.15.3 和 statsmodels 0.15.0。MoonBit 用 release 构建，Python 端限制 BLAS 单线程。两端使用相同的合成样本，预热一次，取三次中位数。
+
+计时覆盖含截距的 k 列 OLS、BP、White、DW 统计量、BG（10 阶）、RESET（三次）、JB、VIF 和影响诊断。两端都用闭式公式计算删一观测的影响量，Python 端借助 NumPy。排除数据生成、编译、启动、报告排版及参照库未提供的精确 DW 上下界。每组先比对 10 个代表性数值。
+
+| n | k | statsmodels (ms) | wasm-gc (ms) | JS (ms) |
+|---:|---:|---:|---:|---:|
+| 1000 | 5 | 8.8948 | 5.1240 | 12.3768 |
+| 1000 | 10 | 14.8190 | 22.9889 | 47.8722 |
+| 10000 | 5 | 32.1941 | 48.2594 | 101.8827 |
+| 10000 | 10 | 93.4037 | 239.0122 | 530.4574 |
+| 100000 | 5 | 336.4147 | 795.5696 | 1395.9174 |
+| 100000 | 10 | 1427.0230 | 5787.0353 | 9180.4718 |
+
+在 1,000 行、5 列的样本上 wasm-gc 用时最短。扩展到 10 万行、10 列后，statsmodels 用时约为 wasm-gc 的四分之一。单独筛查 Cook 距离的计时见[英文版](README.md#cooks-distance-screening-benchmark)。
+
+## 适用范围与参考
+
+QR 主元低于列范数的 1e-10 时判作共线，statsmodels 的伪逆处理可能给出不同结果。G-Q 排序遇到相同值时保留原顺序。暂不支持面板固定效应、聚类标准误、非线性模型或 ARIMA 等时间序列模型。
+
+实现及示例使用 [MIT 许可证](LICENSE)。算法与验证依据包括 Newey 与 West（1987）、Imhof（1961）、Savin 与 White（1977）及 statsmodels、SciPy。详见[文献、数据来源及开发说明](README.md#development-notes-references-and-license)。

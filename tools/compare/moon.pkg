@@ -1,0 +1,7 @@
+import {
+  "Quietcatalpa/regdiag",
+  "Quietcatalpa/regdiag/linalg",
+  "moonbitlang/core/bench" @timing,
+}
+
+pkgtype(kind: "executable")
