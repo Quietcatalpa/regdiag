@@ -20,6 +20,21 @@ Regression diagnostics for MoonBit: fit OLS, WLS, or 2SLS and get heteroskedasti
    两份脚本统一换行后比较报告，看到 `OK: output matches expected_output.txt` 即为跑通。
    [Request and expected results / 需求与预期结果](examples/quickstart/REQUEST.md)
 
+### Check a changed input
+
+Switch HC3 to ordinary standard errors and verify that the fitted coefficients stay fixed. Fill the single missing wage and check that the sample grows to 30.
+
+With MoonBit, Python 3.9+ and Node.js 22+ on PATH, run
+`python scripts/review.py` from the repository root. No pip or npm dependencies
+are needed. The [review script](scripts/review.py) checks formatting, warnings,
+the exact fixture output and process exit codes. It builds the [in-memory
+example](examples/browser/browser.mbt) for JS and runs [the additional
+checks](scripts/review.mjs) against that build. Three PASS lines indicate success.
+The regular MoonBit test suite is separate.
+
+The CLI prints `error:` and exits with code 2 on invalid requests. Help and
+successful requests exit with code 0.
+
 ## Install
 
 From your MoonBit project's root (the directory with `moon.mod`), add the module from Mooncakes:

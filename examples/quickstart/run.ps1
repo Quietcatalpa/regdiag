@@ -5,24 +5,20 @@ $expectedPath = Join-Path $PSScriptRoot 'expected_output.txt'
 $request = [IO.File]::ReadAllText($requestPath).Trim()
 $expected = [IO.File]::ReadAllText($expectedPath).Replace("`r`n", "`n")
 
-# Native PowerShell capture splits stdout into lines. Read the process stream
-# directly to preserve line endings and the last newline.
-$startInfo = New-Object System.Diagnostics.ProcessStartInfo
-$startInfo.FileName = (Get-Command moon -CommandType Application -TotalCount 1).Source
-$startInfo.Arguments = "run cmd/main -- $request"
-$startInfo.WorkingDirectory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$startInfo.UseShellExecute = $false
-$startInfo.RedirectStandardOutput = $true
-$startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
-$process = [Diagnostics.Process]::Start($startInfo)
+# Keep stdout intact, including trailing spaces and the final newline.
+# File redirection also works where PowerShell cannot open a named pipe.
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$actualPath = [IO.Path]::GetTempFileName()
 try {
-    $actual = $process.StandardOutput.ReadToEnd().Replace("`r`n", "`n")
-    $process.WaitForExit()
-    if ($process.ExitCode -ne 0) {
-        exit $process.ExitCode
+    $moon = Start-Process -FilePath moon -ArgumentList "run cmd/main -- $request" `
+        -WorkingDirectory $repoRoot -NoNewWindow -Wait -PassThru -RedirectStandardOutput $actualPath
+    $actual = [IO.File]::ReadAllText($actualPath).Replace("`r`n", "`n")
+    if ($moon.ExitCode -ne 0) {
+        [Console]::Error.WriteLine($actual)
+        exit $moon.ExitCode
     }
 } finally {
-    $process.Dispose()
+    Remove-Item -LiteralPath $actualPath
 }
 
 if ([string]::Equals($expected, $actual, [StringComparison]::Ordinal)) {

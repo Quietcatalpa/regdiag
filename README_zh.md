@@ -26,9 +26,21 @@ moon run --frozen cmd/main -- --data examples/quickstart/wage.csv --y wage --x e
 
 先看 `Included observations: 29`，再看教育年限的系数 0.326255 和 HC3 标准误 0.204014。这里换用 HC3 会改变推断，OLS 系数保持不变。报告标记了第 28 条记录，建议核查数据并比较保留和剔除该观测的结果。
 
+### 换一个输入，复核结果
+
+在相同样本上切换 HC3 和常规标准误，回归系数应保持不变。把唯一一条缺失工资补为 6.00 后，有效观测数应从 29 增至 30。
+
+安装 MoonBit、Python 3.9 以上及 Node.js 22 以上后，在仓库根目录运行以下命令。无需安装 pip 或 npm 包。
+
+```bash
+python scripts/review.py
+```
+
+出现三行 `PASS` 表示评审样例、命令行退出状态和浏览器计算入口均通过检查。程序会重新构建 [MoonBit 浏览器入口](examples/browser/browser.mbt)，再用[独立断言](scripts/review.mjs)验证结果。完整测试的运行方法见下文。无效请求打印 `error:` 并以状态码 2 退出，帮助及正常请求返回 0。
+
 ## 作为依赖安装
 
-在自己的 MoonBit 项目根目录运行 `moon add Quietcatalpa/regdiag`。本次验证使用的发布版本为 `0.2.0`，本文的评审脚本和未发布修复以仓库源码为准。离线使用时，在 `moon.mod` 的 `import` 中声明 `"Quietcatalpa/regdiag@0.2.0"`，并在 `moon.work` 中列出当前项目、仓库和已缓存的 x 模块路径，详见[本地工作区配置](README.md#use-a-local-checkout-offline)。
+在自己的 MoonBit 项目根目录运行 `moon add Quietcatalpa/regdiag`。对应的已发布版本为 `0.2.0`，本文的评审脚本和未发布修复以仓库源码为准。离线使用时，在 `moon.mod` 的 `import` 中声明 `"Quietcatalpa/regdiag@0.2.0"`，并在 `moon.work` 中列出当前项目、仓库和已缓存的 x 模块路径，详见[本地工作区配置](README.md#use-a-local-checkout-offline)。
 
 将下列依赖合并到 `cmd/main/moon.pkg`。
 
@@ -120,7 +132,7 @@ CSV 首行是列名。支持 UTF-8 BOM、双引号、引号内换行和 CRLF。�
 
 ## 验证
 
-本轮每个后端均通过 665 项测试。CI 还配置了实验性的 native 任务，其失败不会阻塞其他后端。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
+本轮每个后端均通过 667 项测试。CI 还配置了实验性的 native 任务，其失败不会阻塞其他后端。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
 
 ```bash
 moon fmt --check

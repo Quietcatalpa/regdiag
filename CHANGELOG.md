@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Capture the PowerShell fixture through a temporary file to avoid named-pipe failures.
+- Exit with status 2 for CLI usage and input errors.
 - Reject misspelled CLI options, missing values consumed as flags and orphaned `--instruments` before fitting the wrong model.
 
 ### Added
 
+- Exercise the real CLI and an in-memory JS export in CI, including changed inputs.
 - Added a Chinese guide with a tested reviewer workflow and benchmark details.
 - Reproducible cross-runtime benchmarks with checked results in `tools/compare.py`.
 - Added 216 seeded differential regression cases using statsmodels and SciPy references to the regular test suite.
