@@ -17,7 +17,7 @@ pub let usage : String =
   #|
   #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
   #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
-  #|--robust selects HC or HAC (Newey-West) standard errors for OLS or WLS.
+  #|--robust selects HC or HAC (Newey-West) standard errors for OLS, WLS or 2SLS.
   #|--hac-lags N requires --robust hac and 0 <= N < complete observations.
   #|Without --hac-lags, HAC uses floor(4 * (n/100)^(2/9)).
   #|--weights VAR uses a column of finite, strictly positive WLS weights.
@@ -64,13 +64,12 @@ priv enum OutputFormat {
 ///|
 priv enum ModelRequest {
   Ols(
-    raw_robust~ : String?,
     gq_sort~ : Int32?,
     bg_lags~ : Int32?,
     chow_break~ : Int32?,
     chow_sort~ : Int32?,
   )
-  Wls(weight_name~ : String, raw_robust~ : String?)
+  Wls(weight_name~ : String)
   Iv(endogenous_names~ : Array[String], instruments~ : Array[String]?)
 }
 
@@ -82,6 +81,7 @@ priv struct Request {
   na_values : Array[String]?
   intercept : Bool
   alpha : Double?
+  raw_robust : String?
   hac_lags : UInt32?
   format : OutputFormat
   model : ModelRequest
@@ -173,8 +173,20 @@ fn prepare_request(
   }
   let model = prepare_model(opts, xs, intercept)
   let hac_lags = parse_hac_lags(opts.get("hac-lags"), opts.get("robust"))
+  let raw_robust = opts.get("robust")
   let format = if json { OutputFormat::Json } else { OutputFormat::Text }
-  { path, y, xs, na_values, intercept, alpha, hac_lags, format, model, }
+  {
+    path,
+    y,
+    xs,
+    na_values,
+    intercept,
+    alpha,
+    raw_robust,
+    hac_lags,
+    format,
+    model,
+  }
 }
 
 ///|
@@ -182,7 +194,7 @@ fn Request::csv_columns(self : Request) -> Array[String] {
   let columns = [self.y] + self.xs
   match self.model {
     Ols(..) => columns
-    Wls(weight_name~, ..) => columns + [weight_name]
+    Wls(weight_name~) => columns + [weight_name]
     Iv(endogenous_names~, instruments~) =>
       columns + endogenous_names + instruments.unwrap_or([])
   }
@@ -229,7 +241,6 @@ fn prepare_model(
   let weights = opts.get("weights")
   let endog = opts.get("endog")
   let raw_instruments = opts.get("instruments")
-  let raw_robust = opts.get("robust")
   let gq_var = opts.get("gq-sort")
   let lag_arg = opts.get("bg-lags")
   let break_arg = opts.get("chow-break")
@@ -248,12 +259,9 @@ fn prepare_model(
     raise Usage("--chow-break and --chow-sort are only supported for OLS")
   }
   if weights is Some(weight_name) {
-    return Wls(weight_name~, raw_robust~)
+    return Wls(weight_name~)
   }
   if endog is Some(names) {
-    if raw_robust is Some(_) {
-      raise Usage("--robust is not supported for 2SLS")
-    }
     return Iv(
       endogenous_names=list(names),
       instruments=raw_instruments.map(raw => list(raw)),
@@ -266,7 +274,7 @@ fn prepare_model(
   let bg_lags = parse_positive_integer(lag_arg, "--bg-lags")
   let chow_break = parse_positive_integer(break_arg, "--chow-break")
   let chow_sort = parse_sort_column(chow_var, "--chow-sort", xs, intercept)
-  Ols(raw_robust~, gq_sort~, bg_lags~, chow_break~, chow_sort~)
+  Ols(gq_sort~, bg_lags~, chow_break~, chow_sort~)
 }
 
 ///|

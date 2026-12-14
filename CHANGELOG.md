@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support HC0–HC3 and Bartlett HAC in 2SLS using structural residuals, with CLI, JSON and text reports. Classical inference remains the default.
+
 ### Fixed
 
 - Read the CLI report to EOF on Linux and macOS. Keep file capture on Windows hosts that restrict named pipes.

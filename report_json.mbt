@@ -4,11 +4,11 @@ fn json_coefficients(coefficients : Array[Coefficient]) -> Json {
     coefficients.map(c => {
       "name": Json::string(c.name),
       "coef": Json::number(c.estimate),
-      "std_err": Json::number(c.se),
-      "stat": Json::number(c.stat),
-      "pvalue": Json::number(c.pvalue),
-      "ci_low": Json::number(c.lower),
-      "ci_high": Json::number(c.upper),
+      "std_err": json_number_or_null(c.se),
+      "stat": json_number_or_null(c.stat),
+      "pvalue": json_number_or_null(c.pvalue),
+      "ci_low": json_number_or_null(c.lower),
+      "ci_high": json_number_or_null(c.upper),
     }),
   )
 }
@@ -187,6 +187,7 @@ fn first_stage_to_json(fs : FirstStage) -> Json {
 /// ```
 pub fn Iv2sls::to_json(
   self : Iv2sls,
+  cov~ : CovType = NonRobust,
   y_name~ : String = "y",
   alpha~ : Double = default_alpha,
 ) -> Json raise RegError {
@@ -195,9 +196,9 @@ pub fn Iv2sls::to_json(
     "dependent": Json::string(y_name),
     "method": Json::string("2SLS"),
     "nobs": Json::number(self.nobs.to_double()),
-    "covariance": Json::string("nonrobust"),
+    "covariance": Json::string(cov.label()),
     "alpha": Json::number(alpha),
-    "coefficients": json_coefficients(self.coefficient_rows(alpha)),
+    "coefficients": json_coefficients(self.coefficient_rows(alpha, cov)),
     "rsquared": Json::number(self.rsquared()),
     "first_stage": Json::array(first_stage),
   }

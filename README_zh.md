@@ -108,7 +108,7 @@ Confidence level: 95%
 
 `--alpha` 默认为 0.05。OLS 的 Breusch–Pagan 和 White 检验针对异方差，Goldfeld–Quandt 可用 `--gq-sort` 指定排序变量。Breusch–Godfrey 可用 `--bg-lags` 指定滞后阶数。RESET 检查函数形式，Jarque–Bera 检查残差正态性。VIF 超过 10 或 Cook 距离超过 4/n 时提示复核。诊断结果受样本大小和模型设定影响。
 
-HAC 的滞后阶数必须小于完整观测数，设为 0 等价于 HC0。省略时按 `floor(4*(n/100)^(2/9))` 选阶并限制在 n−1 以内。2SLS 目前提供经典结构方程标准误，不接受 `--robust`。单独给出 `--instruments` 会报错。
+HAC 的滞后阶数必须小于完整观测数，设为 0 等价于 HC0。省略时按 `floor(4*(n/100)^(2/9))` 选阶并限制在 n−1 以内。单独给出 `--instruments` 会报错。
 
 ### 在仓库内试用
 
@@ -130,9 +130,21 @@ CSV 首行是列名。支持 UTF-8 BOM、双引号、引号内换行和 CRLF。�
 
 对带截距模型，`durbin_watson_test` 在指定显著性水平计算正一阶自相关检验的上下界。统计量低于下界时支持正自相关，高于上界时证据不足，两界之间无法判定。程序用 Imhof 积分、Gauss–Kronrod 求积和求根计算临界值，能覆盖教材表格以外的样本量，大样本耗时较长。
 
+### 2SLS 稳健标准误（仓库源码版）
+
+用外生变量 w 和工具变量 z1、z2 预测内生变量 x，再估计 x 对 y 的系数。合成样例包含 10 行，以下命令输出 JSON。
+
+```bash
+moon run --frozen cmd/main -- --data examples/iv.csv --y y --x w --endog x --instruments z1,z2 --robust hc3 --json
+```
+
+x 的系数约为 1.998377，HC3 标准误约为 0.032741。去掉 `--robust hc3` 可查看经典标准误。稳健选项改变标准误、检验和区间，系数及第一阶段常规 F 检验保持不变。经典推断使用 t 分布，HC0–HC3 和 HAC 使用渐近正态分布。
+
+计算使用结构残差 y − Xb。HC2 和 HC3 用第二阶段投影设计矩阵计算杠杆值。若杠杆值为 1，修正量无定义，JSON 相应字段为 null。详见[计算公式](README.md#two-stage-least-squares-2sls)。
+
 ## 验证
 
-本轮每个后端均通过 667 项测试。CI 还配置了实验性的 native 任务，其失败不会阻塞其他后端。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
+CI 还配置了实验性的 native 任务，其失败不会阻塞其他后端。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
 
 ```bash
 moon fmt --check

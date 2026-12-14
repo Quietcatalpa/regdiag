@@ -240,3 +240,127 @@ test "2SLS without intercept computes uncentered R-squared and reports" {
   assert_false(text.contains("\nconst "))
   assert_true(iv.to_json().stringify().contains("\"method\":\"2SLS\""))
 }
+
+///|
+// Independent NumPy reference on iv_frame: H = Z @ lstsq(Z, X)[0],
+// A = pinv(H), u = y - X @ (A @ y), h = diag(H @ A).
+// Check all unique entries in (A * adjusted_u_squared) @ A.T and
+// A @ diag(u) @ Bartlett(2) @ diag(u) @ A.T.
+test "IV sandwich matrices agree with an independent SVD reference" {
+  let (iv, _) = @regdiag.Iv2sls::from_frame(
+    iv_frame(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  let cases : Array[(@regdiag.CovType, Array[Double])] = [
+    (
+      HC0,
+      [
+        0.033046780630520925, -0.00697792779504383, -0.003603681417157373, 0.051885507030816694,
+        0.001005414927011433, 0.0004557389845185676,
+      ],
+    ),
+    (
+      HC1,
+      [
+        0.047209686615029896, -0.009968468278634039, -0.005148116310224818, 0.0741221529011667,
+        0.001436307038587761, 0.0006510556921693824,
+      ],
+    ),
+    (
+      HC2,
+      [
+        0.04756443018748506, -0.017015334130175832, -0.005358829034622811, 0.08362740679293924,
+        0.0022238730960900907, 0.0006879499119606847,
+      ],
+    ),
+    (
+      HC3,
+      [
+        0.07090899944481144, -0.035521324160386426, -0.008233665559219236, 0.13704737249455104,
+        0.004458905964829911, 0.0010719616449337951,
+      ],
+    ),
+    (
+      HAC(maxlags=2),
+      [
+        0.008756256087328811, -0.010420384147589147, -0.0009116655560481795, 0.07554923837725752,
+        0.0014819815257632934, 0.00011212126306398035,
+      ],
+    ),
+  ]
+  for (cov, expected) in cases {
+    let v = iv.cov_params(cov)
+    let mut index = 0
+    for i in 0..<3 {
+      for j in i..<3 {
+        assert_true((v.at(i, j) - expected[index]).abs() < 1.0e-11)
+        assert_eq(v.at(i, j), v.at(j, i))
+        index += 1
+      }
+    }
+  }
+}
+
+///|
+test "IV inference uses normal quantiles and leaves classical inference intact" {
+  let (iv, _) = @regdiag.Iv2sls::from_frame(
+    iv_frame(),
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["z1", "z2"],
+  )
+  let classic = iv.bse()
+  let se = iv.bse(cov=HC3)
+  let (lo, hi) = iv.conf_int(cov=HC3, alpha=0.10)
+  for i in 0..<iv.k {
+    assert_true(
+      ((hi[i] - lo[i]) / se[i] - 2.0 * 1.6448536269514722).abs() < 1.0e-8,
+    )
+    assert_true((iv.tvalues(cov=HC3)[i] - iv.params[i] / se[i]).abs() < 1.0e-10)
+    assert_eq(iv.bse(cov=NonRobust)[i], classic[i])
+    assert_eq(iv.bse(cov=HAC(maxlags=0))[i], iv.bse(cov=HC0)[i])
+  }
+  assert_true((iv.pvalues(cov=HC3)[1] - 0.7246021164795284).abs() < 1.0e-9)
+}
+
+///|
+test "IV without an intercept reduces to OLS when X is its own instrument" {
+  let df = iv_frame()
+  let (iv, _) = @regdiag.Iv2sls::from_frame(
+    df,
+    "y",
+    exog=["w"],
+    endog=["x"],
+    instruments=["x"],
+    intercept=false,
+  )
+  let (ols, _) = @regdiag.Ols::from_frame(df, "y", ["w", "x"], intercept=false)
+  let covs : Array[@regdiag.CovType] = [
+    NonRobust,
+    HC0,
+    HC1,
+    HC2,
+    HC3,
+    HAC(maxlags=1),
+  ]
+  for cov in covs {
+    for i in 0..<iv.k {
+      assert_true((iv.bse(cov~)[i] - ols.bse(cov)[i]).abs() < 1.0e-10)
+    }
+  }
+}
+
+///|
+test "IV unit leverage gives null HC3 uncertainty in JSON" {
+  let df = @data.parse_csv("y,x,z\n1,1,1\n3,2,0\n4,3,0\n5,4,0\n")
+  let (iv, _) = @regdiag.Iv2sls::from_frame(df, "y", exog=[], endog=["x"], instruments=[
+    "z",
+  ])
+  assert_true(iv.bse(cov=HC2)[0].is_nan())
+  assert_true(iv.to_json(cov=HC3).stringify().contains("\"std_err\":null"))
+  assert_false(iv.bse(cov=HC1)[0].is_nan())
+}

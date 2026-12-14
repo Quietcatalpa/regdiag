@@ -334,6 +334,7 @@ pub fn Wls::summary(
 /// ```
 pub fn Iv2sls::summary(
   self : Iv2sls,
+  cov~ : CovType = NonRobust,
   y_name~ : String = "y",
   missing_note~ : String = "",
   alpha~ : Double = default_alpha,
@@ -341,7 +342,15 @@ pub fn Iv2sls::summary(
   let b = StringBuilder()
   let method_name = "Two-Stage Least Squares"
   write_report_header(b, y_name, method_name, self.nobs, missing_note)
-  write_coefficient_table(b, self.coefficient_rows(alpha), true, alpha)
+  if cov != NonRobust {
+    write_covariance(b, cov)
+  }
+  write_coefficient_table(
+    b,
+    self.coefficient_rows(alpha, cov),
+    cov.uses_t(),
+    alpha,
+  )
   b.write_string(
     "\nR-squared (structural residuals)  \{fmt_fixed(self.rsquared(), fit_digits)}\n",
   )

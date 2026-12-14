@@ -151,7 +151,7 @@ Pass `rows=cases.kept` to report influential observations by their original CSV 
 | `Iv2sls::from_frame(df, y, exog=, endog=, instruments=)` / `Iv2sls::fit(...)` | 2SLS with structural residuals and first-stage F per endogenous regressor |
 | `m.params`, `m.resid`, `m.fitted`, `m.leverage` | Parameter estimates and per-observation values |
 | `m.bse(cov)`, `m.tvalues(cov)`, `m.pvalues(cov)` | Inference for `NonRobust`, `HC0`, `HC1`, `HC2`, `HC3`, `HAC(maxlags=...)` |
-| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(alpha=0.05)` | Confidence bounds using Student's t (`NonRobust`/2SLS) or normal (`HC0`–`HC3`, `HAC`) |
+| `m.conf_int(cov, alpha=0.05)`, `iv.conf_int(cov=, alpha=0.05)` | Confidence bounds using Student's t (`NonRobust`) or normal (`HC0`–`HC3`, `HAC`) |
 | `m.rsquared()`, `rsquared_adj()`, `fvalue(cov)`, `f_pvalue(cov)`, `llf()`, `aic()`, `bic()` | Summary fit statistics |
 | `m.breusch_pagan(robust=true)` | Breusch-Pagan heteroskedasticity LM test (chi-square and F forms) |
 | `m.white()` | White heteroskedasticity LM test (raises `RegError` if unestimable) |
@@ -167,7 +167,7 @@ Pass `rows=cases.kept` to report influential observations by their original CSV 
 | `dw_critical_bounds(n, k', alpha=0.05)` | Exact Durbin-Watson critical bounds for any `n` and `k'` |
 | `m.summary(cov=, alpha=, ...)`, `m.to_json(cov=, alpha=)`, `m.diagnose(cov=, alpha=)` | OLS text report, JSON report, and diagnostic findings |
 | `w.summary(cov=, alpha=, ...)`, `w.to_json(cov=, alpha=)` | WLS text and JSON reports |
-| `iv.summary(alpha=, ...)`, `iv.to_json(alpha=)` | 2SLS text and JSON reports |
+| `iv.summary(cov=, alpha=, ...)`, `iv.to_json(cov=, alpha=)` | 2SLS text and JSON reports |
 
 Details on key behaviors:
 
@@ -377,7 +377,27 @@ Confidence level: 90%
 
 ## Two-stage least squares (2SLS)
 
-Pass `--endog VAR,... --instruments VAR,...` to fit 2SLS with classical structural standard errors (`--robust` raises a usage error) and report the first-stage R² and F statistic per endogenous regressor (warning when `F < 10`). With `--json`, the report includes `"method": "2SLS"` and `"first_stage"`.
+By default, 2SLS uses classical structural standard errors and Student t tests.
+Add `--robust hc0`, `hc1`, `hc2`, `hc3` or `hac` for asymptotic normal inference.
+The point estimates, first-stage R² and conventional excluded-instrument F tests
+stay fixed. The first-stage warning at F < 10 is a heuristic.
+
+```sh
+moon run --frozen cmd/main -- --data examples/iv.csv --y y --x w --endog x --instruments z1,z2 --robust hc3 --json
+```
+
+On this synthetic sample, the coefficient of x is 1.998377 and its HC3 standard
+error is 0.032741. The API accepts `iv.bse(cov=HC3)`, `iv.pvalues(cov=HC3)`
+and `iv.cov_params(HC3)`. These options are in the repository version.
+
+For projected regressors H = Pz X, use A = (HᵀH)⁻¹Hᵀ and structural residuals
+u = y − Xb. HC0 computes A diag(u²) Aᵀ. HC1 multiplies this by n/(n−k).
+HC2 and HC3 divide u² by (1−h) and (1−h)² using h = diag(H A), the
+second-stage projected-design leverage. At unit leverage these corrections
+are undefined (NaN in the API, null in JSON). HAC applies the Bartlett
+kernel to the same structural scores in complete-case row order.
+[Tests](iv_test.mbt) compare the full covariance matrices with independent
+SVD calculations and check the X = Z special case against OLS.
 
 In the library API, `exog` lists exogenous regressors, `endog` lists endogenous regressors, and `instruments` lists excluded instruments. Exogenous regressors are included in both stages automatically. Replace `cmd/main/main.mbt` with this program and run `moon run --frozen cmd/main`:
 

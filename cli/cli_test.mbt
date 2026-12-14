@@ -210,18 +210,28 @@ test "2SLS from the command line" {
 }
 
 ///|
-test "2SLS CLI rejects robust covariance for text and JSON output" {
+test "2SLS CLI robust inference in text and JSON, invalid options still fail" {
   let args = [
     "--data", "d.csv", "--y", "y", "--x", "x2", "--endog", "x1", "--instruments",
     "z",
   ]
+  for cov in ["HC0", "HC1", "HC2", "HC3", "HAC"] {
+    let req = args + ["--robust", cov]
+    let out = run(req)
+    assert_true(out.contains("Coefficient covariance: " + cov))
+    assert_true(out.contains("z-Statistic"))
+    assert_true(out.contains("First stage"))
+    assert_true(run(req + ["--json"]).contains("\"covariance\": \"" + cov))
+  }
   for output in [[], ["--json"]] {
-    for cov in ["hc3", "hac", "badvalue"] {
-      assert_eq(
-        run(args + ["--robust", cov] + output),
-        "error: --robust is not supported for 2SLS",
-      )
-    }
+    assert_true(
+      run(args + ["--robust", "badvalue"] + output).contains("unknown --robust"),
+    )
+    assert_true(
+      run(args + ["--robust", "hac", "--hac-lags", "9"] + output).contains(
+        "maximum 8",
+      ),
+    )
   }
 }
 
@@ -343,7 +353,7 @@ test "errors are explained" {
       #|
       #|Fits OLS, WLS or 2SLS and prints an EViews-style report.
       #|--alpha A sets the significance level and 1 - A confidence level (default 0.05).
-      #|--robust selects HC or HAC (Newey-West) standard errors for OLS or WLS.
+      #|--robust selects HC or HAC (Newey-West) standard errors for OLS, WLS or 2SLS.
       #|--hac-lags N requires --robust hac and 0 <= N < complete observations.
       #|Without --hac-lags, HAC uses floor(4 * (n/100)^(2/9)).
       #|--weights VAR uses a column of finite, strictly positive WLS weights.
@@ -549,6 +559,10 @@ test "CLI reads CSV before validating covariance and required instruments" {
         ["--weights", "z", "--robust", "BAD"],
         "unknown --robust bad; use hc0, hc1, hc2, hc3 or hac",
       ),
+      (
+        ["--endog", "x2", "--robust", "BAD"],
+        "unknown --robust bad; use hc0, hc1, hc2, hc3 or hac",
+      ),
       (["--endog", "x2"], "--instruments is required\n" + @cli.usage),
     ] {
     for
@@ -586,10 +600,6 @@ test "CLI checks help and errors in argument order before reading" {
       (
         args + ["--endog", "x2", "--robust", "BAD", "--bg-lags", "bad"],
         "--gq-sort and --bg-lags are only supported for OLS",
-      ),
-      (
-        args + ["--endog", "x2", "--robust", "BAD"],
-        "--robust is not supported for 2SLS",
       ),
     ] {
     let mut reads = 0

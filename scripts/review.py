@@ -1,5 +1,6 @@
 """Exercise the real CLI and the browser entry point. No pip or npm packages."""
 from pathlib import Path
+import json
 import subprocess
 import sys
 
@@ -28,6 +29,16 @@ def main():
     invoke("moon", "check", "--deny-warn")
     invoke("moon", "fmt", "--check")
     check(args, reference)
+    iv = ("moon", "run", "--frozen", "cmd/main", "--", "--data", "examples/iv.csv",
+          "--y", "y", "--x", "w", "--endog", "x", "--instruments", "z1,z2", "--json")
+    classic = json.loads(invoke(*iv))
+    hc3 = json.loads(invoke(*iv, "--robust", "hc3"))
+    row = hc3["coefficients"][-1]
+    if not (hc3["covariance"] == "HC3" and classic["covariance"] == "nonrobust"
+            and row["name"] == "x" and abs(row["std_err"] - 0.03274083) < 1e-8
+            and row["coef"] == classic["coefficients"][-1]["coef"]
+            and hc3["first_stage"] == classic["first_stage"]):
+        raise ValueError("2SLS structural HC3 check failed")
     if not invoke("moon", "run", "--frozen", "cmd/main", "--", "--help").startswith("usage:"):
         raise ValueError("Missing CLI help")
     check(["--bad-input"], "error:", False)

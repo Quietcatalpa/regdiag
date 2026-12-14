@@ -37,6 +37,9 @@ pub struct Iv2sls {
   /// `(X_hat'X_hat)^-1`.
   normalized_cov : @linalg.Mat
   first_stage : Array[FirstStage]
+  // Thin QR of the projected design. Never use y - X_hat b as the IV residual.
+  priv projected_q : @linalg.Mat
+  priv projected_r : @linalg.Mat
 }
 
 ///|
@@ -122,6 +125,8 @@ pub fn Iv2sls::fit(
     uncentered_tss,
     normalized_cov: projected_qr.xtx_inverse(),
     first_stage: stages,
+    projected_q: projected_qr.thin_q(),
+    projected_r: projected_qr.r,
   }
 }
 
@@ -293,35 +298,111 @@ pub fn Iv2sls::scale(self : Iv2sls) -> Double {
 }
 
 ///|
-/// Classical 2SLS standard errors from `scale() * diag((X_hat' X_hat)^-1)`.
-pub fn Iv2sls::bse(self : Iv2sls) -> FixedArray[Double] {
-  let s2 = self.scale()
-  FixedArray::makei(self.k, j => (s2 * self.normalized_cov.at(j, j)).sqrt())
+// For X_hat = Q R, column i of the left inverse is R^-1 Q[i,:]'.
+fn Iv2sls::score(self : Iv2sls, i : Int32, cov : CovType) -> FixedArray[Double] {
+  let score = self.projected_q.row(i)
+  let mut u = self.resid[i]
+  if cov == HC2 || cov == HC3 {
+    let mut h = 0.0
+    for j in 0..<self.k {
+      h += score[j] * score[j]
+    }
+    // At unit leverage the HC correction is undefined.
+    if 1.0 - h <= 1.0e-14 {
+      return FixedArray::make(self.k, @double.not_a_number)
+    }
+    u = u / (if cov == HC2 { (1.0 - h).sqrt() } else { 1.0 - h })
+  }
+  @linalg.solve_upper(self.projected_r, score)
+  for j in 0..<self.k {
+    score[j] = score[j] * u
+  }
+  score
 }
 
 ///|
-/// Student's t statistics `params[j] / bse[j]` using the structural standard
-/// errors.
-pub fn Iv2sls::tvalues(self : Iv2sls) -> FixedArray[Double] {
-  let se = self.bse()
+/// Classical or sandwich covariance using the structural residuals.
+/// HC2/HC3 use projected-design leverage and are undefined at unit leverage.
+/// HAC uses the same Bartlett weights and fitted row order as OLS.
+pub fn Iv2sls::cov_params(self : Iv2sls, cov : CovType) -> @linalg.Mat {
+  match cov {
+    NonRobust => {
+      let out = self.normalized_cov.copy()
+      let scale = self.scale()
+      for i in 0..<(self.k * self.k) {
+        out.data[i] *= scale
+      }
+      out
+    }
+    HAC(maxlags~) =>
+      bartlett_covariance(self.nobs, self.k, maxlags, i => self.score(i, HC0))
+    HC0 | HC1 | HC2 | HC3 => {
+      let out = @linalg.Mat::zeros(self.k, self.k)
+      let weight = if cov == HC1 {
+        self.nobs.to_double() / self.df_resid()
+      } else {
+        1.0
+      }
+      for i in 0..<self.nobs {
+        add_score_outer_product(out, self.score(i, cov), weight)
+      }
+      out
+    }
+  }
+}
+
+///|
+/// 2SLS standard errors. Omitting cov preserves classical inference.
+pub fn Iv2sls::bse(
+  self : Iv2sls,
+  cov~ : CovType = NonRobust,
+) -> FixedArray[Double] {
+  if cov == NonRobust {
+    let s2 = self.scale()
+    return FixedArray::makei(self.k, j => {
+      (s2 * self.normalized_cov.at(j, j)).sqrt()
+    })
+  }
+  let matrix = self.cov_params(cov)
+  FixedArray::makei(self.k, j => matrix.at(j, j).sqrt())
+}
+
+///|
+/// Coefficient divided by its classical or robust standard error.
+pub fn Iv2sls::tvalues(
+  self : Iv2sls,
+  cov~ : CovType = NonRobust,
+) -> FixedArray[Double] {
+  let se = self.bse(cov~)
   FixedArray::makei(self.k, j => self.params[j] / se[j])
 }
 
 ///|
-/// Two-sided p-values from Student's t with `n - k` degrees of freedom.
-pub fn Iv2sls::pvalues(self : Iv2sls) -> FixedArray[Double] {
-  let t = self.tvalues()
-  FixedArray::makei(self.k, j => coefficient_pvalue(t[j], self.df_resid(), true))
+/// Two-sided p-values, Student t for classical inference and normal for robust.
+pub fn Iv2sls::pvalues(
+  self : Iv2sls,
+  cov~ : CovType = NonRobust,
+) -> FixedArray[Double] {
+  let t = self.tvalues(cov~)
+  FixedArray::makei(self.k, j => {
+    coefficient_pvalue(t[j], self.df_resid(), cov.uses_t())
+  })
 }
 
 ///|
-/// Student's t confidence bounds using the structural standard errors.
-/// Raises `Shape` unless `0 < alpha < 1`.
+/// Confidence bounds for 2SLS coefficients. Raises Shape unless 0 < alpha < 1.
 pub fn Iv2sls::conf_int(
   self : Iv2sls,
+  cov~ : CovType = NonRobust,
   alpha~ : Double = default_alpha,
 ) -> (FixedArray[Double], FixedArray[Double]) raise RegError {
-  coefficient_intervals(self.params, self.bse(), self.df_resid(), true, alpha)
+  coefficient_intervals(
+    self.params,
+    self.bse(cov~),
+    self.df_resid(),
+    cov.uses_t(),
+    alpha,
+  )
 }
 
 ///|

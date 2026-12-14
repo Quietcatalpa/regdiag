@@ -138,13 +138,14 @@ fn Wls::coefficient_rows(
 fn Iv2sls::coefficient_rows(
   self : Iv2sls,
   alpha : Double,
+  cov : CovType,
 ) -> Array[Coefficient] raise RegError {
   coefficient_rows(
     self.names,
     self.params,
-    self.bse(),
+    self.bse(cov~),
     self.df_resid(),
-    true,
+    cov.uses_t(),
     alpha,
   )
 }

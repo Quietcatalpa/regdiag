@@ -113,19 +113,21 @@ pub struct Iv2sls {
   uncentered_tss : Double
   normalized_cov : @linalg.Mat
   first_stage : Array[FirstStage]
+  // private fields
 }
-pub fn Iv2sls::bse(Self) -> FixedArray[Double]
-pub fn Iv2sls::conf_int(Self, alpha? : Double) -> (FixedArray[Double], FixedArray[Double]) raise RegError
+pub fn Iv2sls::bse(Self, cov? : CovType) -> FixedArray[Double]
+pub fn Iv2sls::conf_int(Self, cov? : CovType, alpha? : Double) -> (FixedArray[Double], FixedArray[Double]) raise RegError
+pub fn Iv2sls::cov_params(Self, CovType) -> @linalg.Mat
 pub fn Iv2sls::df_model(Self) -> Double
 pub fn Iv2sls::df_resid(Self) -> Double
 pub fn Iv2sls::fit(FixedArray[Double], @linalg.Mat, @linalg.Mat, Array[String], endog~ : Array[Int32], excluded~ : Array[Int32]) -> Self raise RegError
 pub fn Iv2sls::from_frame(@data.DataFrame, String, exog~ : Array[String], endog~ : Array[String], instruments~ : Array[String], intercept? : Bool) -> (Self, @data.CompleteCases) raise
-pub fn Iv2sls::pvalues(Self) -> FixedArray[Double]
+pub fn Iv2sls::pvalues(Self, cov? : CovType) -> FixedArray[Double]
 pub fn Iv2sls::rsquared(Self) -> Double
 pub fn Iv2sls::scale(Self) -> Double
-pub fn Iv2sls::summary(Self, y_name? : String, missing_note? : String, alpha? : Double) -> String raise RegError
-pub fn Iv2sls::to_json(Self, y_name? : String, alpha? : Double) -> @json.Json raise RegError
-pub fn Iv2sls::tvalues(Self) -> FixedArray[Double]
+pub fn Iv2sls::summary(Self, cov? : CovType, y_name? : String, missing_note? : String, alpha? : Double) -> String raise RegError
+pub fn Iv2sls::to_json(Self, cov? : CovType, y_name? : String, alpha? : Double) -> @json.Json raise RegError
+pub fn Iv2sls::tvalues(Self, cov? : CovType) -> FixedArray[Double]
 
 pub struct JarqueBera {
   statistic : Double

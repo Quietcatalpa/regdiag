@@ -55,14 +55,13 @@ fn CovarianceRequest::resolve(
 fn run_ols(
   request : Request,
   frame : @data.DataFrame,
-  raw_robust : String?,
   gq_sort : Int32?,
   bg_lags : Int32?,
   chow_break : Int32?,
   chow_sort : Int32?,
 ) -> String raise {
   let { y, xs, intercept, alpha, format, .. } = request
-  let covariance = parse_covariance(raw_robust, request.hac_lags)
+  let covariance = parse_covariance(request.raw_robust, request.hac_lags)
   let (m, cc) = @regdiag.Ols::from_frame(frame, y, xs, intercept~)
   let cov = covariance.resolve(m.nobs)
   if bg_lags is Some(lags) {
@@ -106,10 +105,9 @@ fn run_wls(
   request : Request,
   frame : @data.DataFrame,
   weight_name : String,
-  raw_robust : String?,
 ) -> String raise {
   let { y, xs, intercept, alpha, format, .. } = request
-  let covariance = parse_covariance(raw_robust, request.hac_lags)
+  let covariance = parse_covariance(request.raw_robust, request.hac_lags)
   let (m, cc) = @regdiag.Wls::from_frame(frame, y, xs, weight_name, intercept~) catch {
     @regdiag.InvalidWeight(row~) =>
       raise Usage(
@@ -132,6 +130,7 @@ fn run_iv(
   instrument_option : Array[String]?,
 ) -> String raise {
   let { y, xs, intercept, alpha, format, .. } = request
+  let covariance = parse_covariance(request.raw_robust, request.hac_lags)
   let instruments = required_option(instrument_option, "instruments")
   let (m, cc) = @regdiag.Iv2sls::from_frame(
     frame,
@@ -141,8 +140,9 @@ fn run_iv(
     instruments~,
     intercept~,
   )
+  let cov = covariance.resolve(m.nobs)
   match format {
-    Json => m.to_json(y_name=y, alpha?).stringify(indent=JSON_INDENT)
-    Text => m.summary(y_name=y, missing_note=cc.summary(), alpha?)
+    Json => m.to_json(cov~, y_name=y, alpha?).stringify(indent=JSON_INDENT)
+    Text => m.summary(cov~, y_name=y, missing_note=cc.summary(), alpha?)
   }
 }
