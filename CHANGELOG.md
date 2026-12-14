@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Capture the PowerShell fixture through a temporary file to avoid named-pipe failures.
+- Read the CLI report to EOF on Linux and macOS. Keep file capture on Windows hosts that restrict named pipes.
 - Exit with status 2 for CLI usage and input errors.
 - Reject misspelled CLI options, missing values consumed as flags and orphaned `--instruments` before fitting the wrong model.
 

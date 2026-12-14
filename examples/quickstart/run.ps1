@@ -5,20 +5,42 @@ $expectedPath = Join-Path $PSScriptRoot 'expected_output.txt'
 $request = [IO.File]::ReadAllText($requestPath).Trim()
 $expected = [IO.File]::ReadAllText($expectedPath).Replace("`r`n", "`n")
 
-# Keep stdout intact, including trailing spaces and the final newline.
-# File redirection also works where PowerShell cannot open a named pipe.
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$actualPath = [IO.Path]::GetTempFileName()
-try {
-    $moon = Start-Process -FilePath moon -ArgumentList "run cmd/main -- $request" `
-        -WorkingDirectory $repoRoot -NoNewWindow -Wait -PassThru -RedirectStandardOutput $actualPath
-    $actual = [IO.File]::ReadAllText($actualPath).Replace("`r`n", "`n")
-    if ($moon.ExitCode -ne 0) {
-        [Console]::Error.WriteLine($actual)
-        exit $moon.ExitCode
+if (-not $IsLinux -and -not $IsMacOS) {
+    # Windows hosts may disallow named pipes. Capture to a temporary file.
+    $actualPath = [IO.Path]::GetTempFileName()
+    try {
+        $moon = Start-Process -FilePath moon -ArgumentList "run cmd/main -- $request" `
+            -WorkingDirectory $repoRoot -NoNewWindow -Wait -PassThru -RedirectStandardOutput $actualPath
+        $actual = [IO.File]::ReadAllText($actualPath).Replace("`r`n", "`n")
+        if ($moon.ExitCode -ne 0) {
+            [Console]::Error.WriteLine($actual)
+            exit $moon.ExitCode
+        }
+    } finally {
+        Remove-Item -LiteralPath $actualPath
     }
-} finally {
-    Remove-Item -LiteralPath $actualPath
+} else {
+    # Read stdout to EOF. Preserve blank lines, column padding and the final
+    # newline without a line-oriented PowerShell pipeline or a temporary file.
+    $start = [Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = (Get-Command moon -CommandType Application | Select-Object -First 1).Source
+    $start.WorkingDirectory = $repoRoot
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $start.Arguments = "run cmd/main -- $request"
+    $moon = [Diagnostics.Process]::Start($start)
+    try {
+        $actual = $moon.StandardOutput.ReadToEnd().Replace("`r`n", "`n")
+        $moon.WaitForExit()
+        if ($moon.ExitCode -ne 0) {
+            [Console]::Error.WriteLine($actual)
+            exit $moon.ExitCode
+        }
+    } finally {
+        $moon.Dispose()
+    }
 }
 
 if ([string]::Equals($expected, $actual, [StringComparison]::Ordinal)) {

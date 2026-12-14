@@ -8,7 +8,7 @@
 
 用教育年限和工作经验解释工资。样例有 30 条记录，其中一人的工资缺失。程序应保留 29 人，用 HC3 计算标准误，并把有影响的观测映射回原始数据行。
 
-安装 [MoonBit](https://www.moonbitlang.com/download)（验证版本 0.1.20261207），下载[仓库源码](https://github.com/Quietcatalpa/regdiag)，进入包含 `moon.mod` 的根目录。首次运行需要能下载依赖，或已有 `moonbitlang/x@0.5.10` 缓存。按所用终端选一条命令运行。
+安装 [MoonBit](https://www.moonbitlang.com/download)（用 `moon version --all` 检查，编译器至少为 `moonc v1.0.0-rc1`，本例使用 rc2），下载[仓库源码](https://github.com/Quietcatalpa/regdiag)，进入包含 `moon.mod` 的根目录。首次运行需要能下载依赖，或已有 `moonbitlang/x@0.5.10` 缓存。按所用终端选一条命令运行。
 
 ```bash
 sh examples/quickstart/run.sh
@@ -137,6 +137,7 @@ CSV 首行是列名。支持 UTF-8 BOM、双引号、引号内换行和 CRLF。�
 ```bash
 moon fmt --check
 moon check --frozen --deny-warn
+moon build --frozen
 moon test --frozen --target wasm-gc
 moon test --frozen --target js
 moon test --frozen --target wasm

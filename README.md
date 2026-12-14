@@ -6,8 +6,9 @@ Regression diagnostics for MoonBit: fit OLS, WLS, or 2SLS and get heteroskedasti
 
 ## Quick start for reviewers / 评审快速上手
 
-1. Install MoonBit / 安装 MoonBit. Run `moon version` (verified with `moon 0.1.20261207`).
-   [MoonBit download / 下载 MoonBit](https://www.moonbitlang.com/download)
+1. Install [MoonBit](https://www.moonbitlang.com/download) and run `moon version --all`.
+   Tested with `moon 0.1.20261207` and `moonc v1.0.0-rc2`.
+   安装 MoonBit 后核对编译器版本，参赛要求为 `moonc v1.0.0-rc1` 或更高。
 2. Clone the repository / 克隆仓库:
 
    ```sh

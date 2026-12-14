@@ -26,6 +26,9 @@ jobs:
       - name: moon fmt --check
         run: moon fmt --check
 
+      - name: Build library and examples
+        run: moon build --frozen
+
       - name: Compare reviewer fixture in Bash
         run: bash examples/quickstart/run.sh
 
