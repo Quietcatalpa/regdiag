@@ -633,6 +633,7 @@ Run `python tools/bench_cooks.py` with Moon and Node on `PATH` after fetching de
 * **Ill-conditioned designs.** See [Numerical accuracy](#numerical-accuracy).
 * **Collinearity threshold.** A column is treated as collinear when its QR pivot falls below `1e-10` of its norm. Nearly collinear (but not exact) designs are fitted and reported with a large VIF and condition number rather than rejected. statsmodels uses a pseudo-inverse instead and silently returns minimum-norm coefficients for exactly collinear designs.
 * **Goldfeld-Quandt ordering.** Ties in the sorting column keep their original order (stable sort); statsmodels uses an unstable `argsort`, so results can differ when the sorting column has ties.
+
 ### Related packages
 
 [`moonbitstack/moonstat`](https://mooncakes.io/docs/moonbitstack/moonstat) covers general statistics on mooncakes.io: distributions, hypothesis tests, generalized linear models and OLS/WLS fits with classical or HC covariance. `regdiag` is about the regression report: whether the assumptions behind a fit hold (heteroskedasticity, autocorrelation, functional form, structural breaks, collinearity, influence), standard errors that survive when they do not, including HAC, and instrumental variables with first-stage diagnostics.
@@ -662,6 +663,10 @@ AI tools were used to help write code, tests, and documentation. The choice of t
 * C. M. Jarque, A. K. Bera (1980), *Economics Letters* 6.
 * R. D. Cook (1977), *Technometrics* 19; D. A. Belsley, E. Kuh, R. E. Welsch (1980), *Regression Diagnostics* — influence measures and Cook screening synthetic fixtures (MIT).
 * C. Lanczos (1964) — log-gamma approximation; continued fractions for the incomplete gamma and beta functions as in *Numerical Recipes* (re-implemented, not copied).
+* J. W. Longley (1967), "An Appraisal of Least Squares Programs for the Electronic Computer from the Point of View of the User", *JASA* 62, 819–841 — employment data in `testdata/golden/exact/` and `exact_golden_gen_test.mbt`, public domain, taken from the `longley` data set of statsmodels.
+* R. H. Wampler (1970), "A Report on the Accuracy of Some Widely Used Least Squares Computer Programs", *JASA* 65, 549–565 — the polynomial test problems and their noise vector, generated in `tools/gen_exact_golden.py`. The other ill-conditioned designs there are synthetic and MIT licensed.
+* NIST Statistical Reference Datasets — certified values, read from [nist.gov](https://www.itl.nist.gov/div898/strd/) by `tools/nist_strd.py` and not included in the repository.
+* QUADPACK `qk15` (Piessens, de Doncker-Kapenga, Überhuber and Kahaner 1983, public domain) — nodes and weights of the Gauss–Kronrod rule.
 * IETF RFC 4180 and Python Software Foundation standard library `csv` module (PSF-2.0) — reference specification and `tools/gen_csv_golden.py` comparison for CSV record splitting and `testdata/golden/csv/records.json` (MIT).
 
 ### License
