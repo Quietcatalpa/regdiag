@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [wasm-gc, js, wasm]
+        target: [wasm-gc, js, wasm, native]
     steps:
       - uses: actions/checkout@v4
 
@@ -63,21 +63,3 @@ jobs:
 
       - name: moon test (${{ matrix.target }})
         run: moon test --target ${{ matrix.target }}
-
-  test-native:
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install MoonBit toolchain
-        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
-
-      - name: moon version
-        run: moon version --all
-
-      - name: moon update
-        run: moon update
-
-      - name: moon test (experimental native)
-        run: moon test --target native

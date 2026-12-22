@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `RegError`, `WeightError`, `DataError` and `LinalgError` implement `Show`, so `println("\{error}")` prints the reason.
 - 2SLS on the command line accepts models without exogenous regressors (`--x` may be omitted with `--endog`).
+- CI requires the test suite to pass on the `native` backend as well.
 - Accuracy tests on eight ill-conditioned designs against exact rational arithmetic, and `tools/nist_strd.py` for the NIST StRD certified values.
 
 ### Fixed
