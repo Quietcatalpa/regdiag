@@ -14,31 +14,15 @@
 //   P(Q < 0) = 1/2 - 1/pi * int_0^inf sin(theta(u)) / (u rho(u)) du,
 //   theta(u) = 1/2 sum atan(l_i u),  rho(u) = prod (1 + l_i^2 u^2)^(1/4),
 //
-// integrated with adaptive Gauss-Kronrod (G7-K15) quadrature, and c is found by the Illinois variant of regula
-// falsi. The results reproduce
-// the published 5% tables (Savin and White 1977) to the digits printed.
+// integrated with adaptive Gauss-Kronrod (G7-K15) quadrature, and c is found
+// by the Illinois variant of regula falsi. Both sums have a closed form over
+// the whole spectrum nu_1, ..., nu_{n-1} (see `DwSpectrum::sums`), so one
+// evaluation costs O(k) instead of O(n) and the bounds stay exact for any n.
+// The results reproduce the published 5% tables (Savin and White 1977) to the
+// digits printed.
 
 ///|
 let pi_dw : Double = 3.141592653589793
-
-///|
-/// Imhof's integrand at `u` for weights `lam`.
-fn imhof_integrand(lam : FixedArray[Double], u : Double) -> Double {
-  if u == 0.0 {
-    let mut s = 0.0
-    for l in lam {
-      s = s + l
-    }
-    return 0.5 * s
-  }
-  let mut theta = 0.0
-  let mut log_rho = 0.0
-  for l in lam {
-    theta = theta + @math.atan(l * u)
-    log_rho = log_rho + @math.ln_1p(l * u * (l * u))
-  }
-  @math.sin(0.5 * theta) / (u * @math.exp(0.25 * log_rho))
-}
 
 ///|
 /// Gauss-Kronrod 15-point nodes and weights on [-1, 1] (QUADPACK qk15):
@@ -104,6 +88,35 @@ fn integrate_adaptive(
 }
 
 ///|
+/// Imhof's formula for `P(sum l_i chi2_1 < 0)`.
+///
+/// `sums(u)` returns `(sum atan(l_i u), sum ln(1 + l_i^2 u^2))`, `trace` is
+/// `sum l_i` and `sum_sq` is `sum l_i^2`. Measuring `u` in units of
+/// `1 / sqrt(sum_sq)` keeps the integrand at unit width however many terms
+/// there are, so the quadrature cannot step over it.
+fn imhof_negative_prob(
+  sums : (Double) -> (Double, Double),
+  trace~ : Double,
+  sum_sq~ : Double,
+) -> Double {
+  let unit = 1.0 / sum_sq.sqrt()
+  let integrand = (t : Double) => {
+    if t >= 1.0 {
+      return 0.0
+    }
+    let v = t / (1.0 - t)
+    let value = if v == 0.0 {
+      0.5 * trace * unit
+    } else {
+      let (theta, log_modulus) = sums(unit * v)
+      @math.sin(0.5 * theta) * @math.exp(-0.25 * log_modulus) / v
+    }
+    value / ((1.0 - t) * (1.0 - t))
+  }
+  0.5 - integrate_adaptive(integrand, 0.0, 1.0, 1.0e-12, 50) / pi_dw
+}
+
+///|
 /// Computes `P(sum_i lam[i] chi2_1 < 0)` for independent chi-square(1) random
 /// variables with weights `lam` via Imhof's inversion formula.
 ///
@@ -114,48 +127,154 @@ fn integrate_adaptive(
 /// }
 /// ```
 pub fn quadratic_form_negative_prob(lam : FixedArray[Double]) -> Double {
-  let g = (t : Double) => {
-    if t >= 1.0 {
-      0.0
-    } else {
-      let u = t / (1.0 - t)
-      imhof_integrand(lam, u) / ((1.0 - t) * (1.0 - t))
-    }
+  let mut trace = 0.0
+  let mut sum_sq = 0.0
+  for l in lam {
+    trace = trace + l
+    sum_sq = sum_sq + l * l
   }
-  let integral = integrate_adaptive(g, 0.0, 1.0, 1.0e-12, 50)
-  0.5 - integral / pi_dw
+  if sum_sq == 0.0 {
+    return 0.0
+  }
+  imhof_negative_prob(
+    u => {
+      let mut theta = 0.0
+      let mut log_modulus = 0.0
+      for l in lam {
+        theta = theta + @math.atan(l * u)
+        log_modulus = log_modulus + @math.ln_1p(l * u * (l * u))
+      }
+      (theta, log_modulus)
+    },
+    trace~,
+    sum_sq~,
+  )
 }
 
 ///|
-/// Value `c` with `P(sum (w_i - c) chi2_1 < 0) = alpha`, by bisection over
-/// the range of the weights.
-fn dw_critical(w : FixedArray[Double], alpha : Double) -> Double {
-  let mut lo = w[0]
-  let mut hi = w[0]
-  for v in w {
-    if v < lo {
-      lo = v
-    }
-    if v > hi {
-      hi = v
-    }
+/// The eigenvalues behind one Durbin-Watson bound: `nu_1, ..., nu_{n-1}`
+/// without the `k'` listed in `excluded` (the largest for `d_L`, the smallest
+/// for `d_U`).
+priv struct DwSpectrum {
+  n : Double
+  excluded : FixedArray[Double]
+}
+
+///|
+fn dw_eigenvalue(j : Int32, n : Int32) -> Double {
+  2.0 * (1.0 - @math.cos(pi_dw * j.to_double() / n.to_double()))
+}
+
+///|
+/// Number, sum and sum of squares of the eigenvalues that remain. Over the
+/// whole spectrum the sums are `2 (n - 1)` and `6 n - 8`.
+fn DwSpectrum::moments(self : DwSpectrum) -> (Double, Double, Double) {
+  let mut sum = 2.0 * (self.n - 1.0)
+  let mut sum_sq = 6.0 * self.n - 8.0
+  for nu in self.excluded {
+    sum = sum - nu
+    sum_sq = sum_sq - nu * nu
   }
-  let shifted = FixedArray::make(w.length(), 0.0)
-  // f(c) = P(sum (w_i - c) X_i < 0) - alpha increases from -alpha at the
-  // smallest weight to 1 - alpha at the largest. Regula falsi with the
-  // Illinois modification keeps the bracket and converges superlinearly.
-  let f = (c : Double) => {
-    for i in 0..<w.length() {
-      shifted[i] = w[i] - c
-    }
-    quadratic_form_negative_prob(shifted) - alpha
+  (self.n - 1.0 - self.excluded.length().to_double(), sum, sum_sq)
+}
+
+///|
+/// `(sum atan(l_j u), sum ln(1 + l_j^2 u^2))` over the remaining
+/// `l_j = nu_j - c`, without visiting them one by one.
+///
+/// Both are read off the logarithm of `prod (1 - i u l_j)`. Over the whole
+/// spectrum the factors are `z + 2 i u cos(pi j / n)` with
+/// `z = 1 - i u (2 - c)`, so the product is the determinant of a tridiagonal
+/// Toeplitz matrix, `(p^n - q^n) / (p - q)`, where `p + q = z` and
+/// `p q = -u^2`. The excluded factors are then divided out.
+fn DwSpectrum::sums(
+  self : DwSpectrum,
+  c : Double,
+  u : Double,
+) -> (Double, Double) {
+  let v = u * (2.0 - c)
+  // (p - q)^2 = z^2 + 4 u^2 = 1 + excess - 2 i v. Its real part is at least 1
+  // for 0 <= c <= 4, so every argument below stays on its principal branch.
+  // The moduli are within O(1/n) of 1 where the integrand matters. Working
+  // with their distance from 1 keeps n * ln|p| accurate for any n.
+  let excess = 4.0 * u * u - v * v
+  let square_abs = @math.hypot(1.0 + excess, 2.0 * v)
+  let square_abs_m1 = (excess * (2.0 + excess) + 4.0 * v * v) /
+    (square_abs + 1.0)
+  let diff_re = (0.5 * (square_abs + 1.0 + excess)).sqrt()
+  let diff_re_m1 = 0.5 * (square_abs_m1 + excess) / (diff_re + 1.0)
+  let diff_im = -v / diff_re
+  let p_re_m1 = 0.5 * diff_re_m1
+  let p_im = 0.5 * (diff_im - v)
+  let p_arg = @math.atan(p_im / (1.0 + p_re_m1))
+  let p_log = 0.5 * @math.ln_1p(p_re_m1 * (2.0 + p_re_m1) + p_im * p_im)
+  // (q / p)^n = (-u^2 / p^2)^n
+  let ratio_abs = @math.exp(2.0 * self.n * (@math.ln(u) - p_log))
+  let ratio_arg = self.n * (pi_dw - 2.0 * p_arg)
+  let tail_re = 1.0 - ratio_abs * @math.cos(ratio_arg)
+  let tail_im = -ratio_abs * @math.sin(ratio_arg)
+  let mut theta = @math.atan(diff_im / diff_re) -
+    self.n * p_arg -
+    @math.atan2(tail_im, tail_re)
+  let mut log_modulus = 2.0 *
+    (self.n * p_log + @math.ln(@math.hypot(tail_re, tail_im))) -
+    @math.ln_1p(square_abs_m1)
+  for nu in self.excluded {
+    let lu = (nu - c) * u
+    theta = theta - @math.atan(lu)
+    log_modulus = log_modulus - @math.ln_1p(lu * lu)
   }
+  (theta, log_modulus)
+}
+
+///|
+/// `P(sum (nu_j - c) xi_j^2 < 0)`, the distribution function of the bound.
+fn DwSpectrum::cdf(self : DwSpectrum, c : Double) -> Double {
+  let (count, sum, sum_sq) = self.moments()
+  imhof_negative_prob(
+    u => self.sums(c, u),
+    trace=sum - count * c,
+    sum_sq=sum_sq - 2.0 * c * sum + count * c * c,
+  )
+}
+
+///|
+/// Value `c` with `cdf(c) = alpha`, between the smallest and the largest
+/// remaining eigenvalue.
+fn DwSpectrum::critical(
+  self : DwSpectrum,
+  alpha : Double,
+  smallest : Double,
+  largest : Double,
+) -> Double {
+  let mut lo = smallest
+  let mut hi = largest
   let mut flo = -alpha
   let mut fhi = 1.0 - alpha
+  // The distribution has mean `sum / count` and concentrates like 1/sqrt(n).
+  // Start from a bracket of that width when it holds the root.
+  let (count, sum, sum_sq) = self.moments()
+  let mean = sum / count
+  let sd = (2.0 * (sum_sq / count - mean * mean) / (count + 2.0)).sqrt()
+  let bracket_sds = 8.0
+  for c in [mean - bracket_sds * sd, mean + bracket_sds * sd] {
+    if c > lo && c < hi {
+      let fc = self.cdf(c) - alpha
+      if fc < 0.0 {
+        lo = c
+        flo = fc
+      } else {
+        hi = c
+        fhi = fc
+      }
+    }
+  }
+  // Regula falsi with the Illinois modification keeps the bracket and
+  // converges superlinearly.
   let mut side = 0
   for _it in 0..<100 {
     let c = (lo * fhi - hi * flo) / (fhi - flo)
-    let fc = f(c)
+    let fc = self.cdf(c) - alpha
     if fc.abs() < 1.0e-14 || hi - lo < 1.0e-13 {
       return c
     }
@@ -203,12 +322,19 @@ pub fn dw_critical_bounds(
   if k_prime < 1 || n - k < 3 {
     raise Shape("need k' >= 1 and at least 3 residual degrees of freedom")
   }
-  let nu = FixedArray::makei(n - 1, j => {
-    2.0 * (1.0 - @math.cos(pi_dw * (j + 1).to_double() / n.to_double()))
-  })
-  let lower_w = FixedArray::makei(n - k, i => nu[i])
-  let upper_w = FixedArray::makei(n - k, i => nu[i + k - 1])
-  (dw_critical(lower_w, alpha), dw_critical(upper_w, alpha))
+  let nu = j => dw_eigenvalue(j, n)
+  let lower : DwSpectrum = {
+    n: n.to_double(),
+    excluded: FixedArray::makei(k_prime, i => nu(n - k_prime + i)),
+  }
+  let upper : DwSpectrum = {
+    n: n.to_double(),
+    excluded: FixedArray::makei(k_prime, i => nu(1 + i)),
+  }
+  (
+    lower.critical(alpha, nu(1), nu(n - k)),
+    upper.critical(alpha, nu(k), nu(n - 1)),
+  )
 }
 
 ///|

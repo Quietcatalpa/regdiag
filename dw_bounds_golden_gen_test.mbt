@@ -7,7 +7,7 @@ test "golden dw bounds n=15 k'=1" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.076961959523619, 1.3605456077780618],
+    [1.0769619595236193, 1.360545607778062],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
@@ -21,7 +21,7 @@ test "golden dw bounds n=20 k'=1" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.201498145287213, 1.410728014715025],
+    [1.201498145287213, 1.4107280147150247],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
@@ -35,7 +35,7 @@ test "golden dw bounds n=20 k'=2" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.1003994896712417, 1.5366813254438099],
+    [1.1003994896712415, 1.5366813254438099],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
@@ -63,7 +63,7 @@ test "golden dw bounds n=30 k'=2" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.2837352479642568, 1.5666135666175878],
+    [1.283735247964257, 1.5666135666175884],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
@@ -77,7 +77,7 @@ test "golden dw bounds n=50 k'=2" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.4624542003141094, 1.6283288075645412],
+    [1.4624542003141092, 1.6283288075645412],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
@@ -91,7 +91,7 @@ test "golden dw bounds n=100 k'=1" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.6540388120685405, 1.6943873263150542],
+    [1.6540388120685405, 1.6943873263150544],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
@@ -105,11 +105,44 @@ test "golden dw bounds n=40 k'=5" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.230469756182571, 1.7859385132979217],
+    [1.2304697561825713, 1.7859385132979213],
     tol=1.0e-8,
   )
   // published table (Savin and White 1977), 3 decimals
   assert_true((lo - 1.23).abs() < 0.0005 && (hi - 1.786).abs() < 0.0005)
+}
+
+///|
+test "golden dw bounds n=500 k'=3" {
+  let (lo, hi) = @regdiag.dw_critical_bounds(500, 3)
+  check_vec(
+    "bounds",
+    [lo, hi],
+    [1.841095825401955, 1.865232736077708],
+    tol=1.0e-10,
+  )
+}
+
+///|
+test "golden dw bounds n=5000 k'=4" {
+  let (lo, hi) = @regdiag.dw_critical_bounds(5000, 4)
+  check_vec(
+    "bounds",
+    [lo, hi],
+    [1.9518839588619132, 1.9550864298386992],
+    tol=1.0e-10,
+  )
+}
+
+///|
+test "golden dw bounds n=50000 k'=6" {
+  let (lo, hi) = @regdiag.dw_critical_bounds(50000, 6)
+  check_vec(
+    "bounds",
+    [lo, hi],
+    [1.9850482267407343, 1.9855282830206127],
+    tol=1.0e-10,
+  )
 }
 
 ///|
@@ -118,7 +151,7 @@ test "golden dw bounds alpha=0.01" {
   check_vec(
     "bounds",
     [lo, hi],
-    [1.0700893507985336, 1.3389397813445247],
+    [1.0700893507985323, 1.3389397813445252],
     tol=1.0e-8,
   )
 }
@@ -128,7 +161,7 @@ test "golden DW report at alpha=0.95" {
   let m = fit_frame(data_small20(), "y", ["x1", "x2"], true)
   let dw = m.durbin_watson_test(alpha=0.95)
   check_vec("bounds", [dw.lower, dw.upper], [
-    2.4633186745561897, 2.8996005103287583,
+    2.4633186745561897, 2.899600510328758,
   ])
   assert_false(m.diagnose().any(f => f.name == "Durbin-Watson" && f.flagged))
   assert_true(

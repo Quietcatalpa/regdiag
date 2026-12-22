@@ -81,3 +81,49 @@ test "DW bounds reject nonpositive k_prime and test inconclusive and no-evidence
   assert_true(dw.lower <= dw.statistic && dw.statistic <= dw.upper)
   inspect(dw.decision, content="inconclusive")
 }
+
+///|
+/// `nu_j` of the Durbin-Watson matrix for `j` in `from..<to`.
+fn dw_weights(n : Int32, from : Int32, to : Int32) -> FixedArray[Double] {
+  FixedArray::makei(to - from, i => {
+    let j = (from + i).to_double()
+    2.0 * (1.0 - @math.cos(3.141592653589793 * j / n.to_double()))
+  })
+}
+
+///|
+test "closed-form bounds agree with summing over every eigenvalue" {
+  for design in [(6, 1), (9, 5), (25, 3), (120, 7), (600, 2)] {
+    let (n, k_prime) = design
+    for alpha in [0.01, 0.05, 0.5, 0.9] {
+      let (lo, hi) = @regdiag.dw_critical_bounds(n, k_prime, alpha~)
+      let below = @regdiag.quadratic_form_negative_prob(
+        dw_weights(n, 1, n - k_prime).map(nu => nu - lo),
+      )
+      let above = @regdiag.quadratic_form_negative_prob(
+        dw_weights(n, 1 + k_prime, n).map(nu => nu - hi),
+      )
+      assert_true((below - alpha).abs() < 1.0e-10)
+      assert_true((above - alpha).abs() < 1.0e-10)
+    }
+  }
+}
+
+///|
+test "bounds stay exact and cheap for very large samples" {
+  // The statistic is asymptotically N(2, 4/n), and the bounds close in on
+  // that limit like k/n.
+  let z = @dist.normal_isf(0.05)
+  for n in [100000, 10000000, 1000000000] {
+    let (lo, hi) = @regdiag.dw_critical_bounds(n, 3)
+    let limit = 2.0 - z * 2.0 / n.to_double().sqrt()
+    assert_true(lo < limit && limit < hi)
+    assert_true(hi - lo < 20.0 / n.to_double())
+  }
+}
+
+///|
+test "an empty or zero quadratic form is never negative" {
+  inspect(@regdiag.quadratic_form_negative_prob([]), content="0")
+  inspect(@regdiag.quadratic_form_negative_prob([0.0, 0.0]), content="0")
+}

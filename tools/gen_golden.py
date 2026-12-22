@@ -1071,15 +1071,25 @@ def dw_bounds_reference(n, kp, alpha):
                 return 0.5 * lam.sum()
             return np.sin(0.5 * np.sum(np.arctan(lam * u))) / (u * np.exp(0.25 * np.sum(np.log1p((lam * u) ** 2))))
 
-        val, _ = integrate.quad(f, 0, np.inf, limit=1000, epsabs=1e-14, epsrel=1e-12)
+        # The integrand has decayed after a few multiples of 1/sqrt(sum lam^2).
+        unit = 1 / np.sqrt((lam ** 2).sum())
+        val = sum(integrate.quad(f, a * unit, b * unit, limit=1000, epsabs=1e-14, epsrel=1e-12)[0]
+                  for a, b in [(0, 10), (10, np.inf)])
         return 0.5 - val / np.pi
 
     k = kp + 1
     nu = 2 * (1 - np.cos(np.pi * np.arange(1, n) / n))
     lo, hi = nu[: n - k], nu[k - 1:]
-    cl = optimize.brentq(lambda c: imhof_neg(lo - c) - alpha, lo.min() + 1e-12, lo.max() - 1e-12, xtol=1e-14)
-    cu = optimize.brentq(lambda c: imhof_neg(hi - c) - alpha, hi.min() + 1e-12, hi.max() - 1e-12, xtol=1e-14)
-    return cl, cu
+
+    def quantile(weights):
+        # The bound has this mean and standard deviation. Stay near it so that
+        # large samples are not evaluated where the probability is 0 or 1.
+        mean, sd = weights.mean(), np.sqrt(2 * weights.var() / (len(weights) + 2))
+        a = max(weights.min() + 1e-12, mean - 9 * sd)
+        b = min(weights.max() - 1e-12, mean + 9 * sd)
+        return optimize.brentq(lambda c: imhof_neg(weights - c) - alpha, a, b, xtol=1e-14)
+
+    return quantile(lo), quantile(hi)
 
 
 def gen_dw_bounds():
@@ -1100,6 +1110,17 @@ test "golden dw bounds n={n} k'={kp}" {{
   check_vec("bounds", [lo, hi], [{mbt_float(cl)}, {mbt_float(cu)}], tol=1.0e-8)
   // published table (Savin and White 1977), 3 decimals
   assert_true((lo - {mbt_float(tl)}).abs() < 0.0005 && (hi - {mbt_float(tu)}).abs() < 0.0005)
+}}
+""")
+    # Large samples: SciPy still visits every eigenvalue, regdiag does not.
+    for n, kp in [(500, 3), (5000, 4), (50000, 6)]:
+        cl, cu = dw_bounds_reference(n, kp, 0.05)
+        payload[f"{n}_{kp}"] = dict(scipy=[cl, cu])
+        body.append(f"""
+///|
+test "golden dw bounds n={n} k'={kp}" {{
+  let (lo, hi) = @regdiag.dw_critical_bounds({n}, {kp})
+  check_vec("bounds", [lo, hi], [{mbt_float(cl)}, {mbt_float(cu)}], tol=1.0e-10)
 }}
 """)
     cl, cu = dw_bounds_reference(30, 2, 0.01)
