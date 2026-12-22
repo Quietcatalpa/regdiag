@@ -103,7 +103,7 @@ Confidence level: 95%
 | 方差随观测而变 | `--robust hc0` 至 `hc3` | 调整协方差矩阵，稳健推断使用正态近似 |
 | 误差可能同时存在异方差和序列相关 | `--robust hac --hac-lags 4` | 按完整样本的行序计算 Bartlett 加权的 Newey–West 协方差，不做小样本修正 |
 | 已知相对精度 | `--weights VAR` | WLS 要求权重有限且严格为正，支持 HC 和 HAC |
-| 解释变量内生 | `--endog X --instruments Z` | `--x` 指定外生变量，自动进入两阶段。第一阶段 F 小于 10 时给出提示，不能据此确定工具变量有效 |
+| 解释变量内生 | `--endog X --instruments Z` | `--x` 指定外生变量，自动进入两阶段，没有外生变量时可以省略。第一阶段 F 小于 10 时给出提示，不能据此确定工具变量有效 |
 | 已知断点 | `--chow-break N`，可配 `--chow-sort VAR` | 用完整样本前 N 行和其余各行比较系数，每段观测数须超过系数个数 |
 
 `--alpha` 默认为 0.05。OLS 的 Breusch–Pagan 和 White 检验针对异方差，Goldfeld–Quandt 可用 `--gq-sort` 指定排序变量。Breusch–Godfrey 可用 `--bg-lags` 指定滞后阶数。RESET 检查函数形式，Jarque–Bera 检查残差正态性。VIF 超过 10 或 Cook 距离超过 4/n 时提示复核。诊断结果受样本大小和模型设定影响。
@@ -122,13 +122,15 @@ moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,e
 
 ### CSV 与错误处理
 
-CSV 首行是列名。支持 UTF-8 BOM、双引号、引号内换行和 CRLF。程序只转换选中的列，未使用的文本列可以保留。空值、`NA`、`N/A`、`NaN`、`nan`、`.`、`NULL`、`null` 默认视为缺失，`--na` 可替换标记集合。缺失值按模型变量整行剔除。列数不符、非法数值、未知选项和未给值的选项会报错。
+CSV 须为 UTF-8 编码，首行是列名。中文 Windows 上的 Excel 默认把“CSV”存成 GBK，遇到这种文件程序会提示另存为“CSV UTF-8（逗号分隔）”。支持 UTF-8 BOM、双引号、引号内换行和 CRLF。程序只转换选中的列，未使用的文本列可以保留。空值、`NA`、`N/A`、`NaN`、`nan`、`.`、`NULL`、`null` 默认视为缺失，`--na` 可替换标记集合。缺失值按模型变量整行剔除。列数不符、非法数值、未知选项和未给值的选项会报错。
 
 在库中使用 `cases.kept` 对照原数据行。`RegError` 区分共线性、样本量不足和维度错误，`WeightError` 报告权重长度或取值异常。详见[接口](pkg.generated.mbti)与[数据读取](data/pkg.generated.mbti)。
 
 ### Durbin–Watson 临界值
 
-对带截距模型，`durbin_watson_test` 在指定显著性水平计算正一阶自相关检验的上下界。统计量低于下界时支持正自相关，高于上界时证据不足，两界之间无法判定。程序用 Imhof 积分、Gauss–Kronrod 求积和求根计算临界值，能覆盖教材表格以外的样本量，大样本耗时较长。
+对带截距模型，`durbin_watson_test` 在指定显著性水平计算正一阶自相关检验的上下界。统计量低于下界时支持正自相关，高于上界时证据不足，两界之间无法判定。程序用 Imhof 积分、Gauss–Kronrod 求积和求根计算精确临界值，不查表，也不做正态近似。
+
+积分需要对全部 n−k 个特征值 2(1−cos(πj/n)) 求和。这组特征值对应的连乘积是一个三对角 Toeplitz 矩阵的行列式，有闭式解，所以每个积分点只需 O(k) 次运算，任意样本量都在毫秒级完成。k'=3 时，n=5,000 的上下界从 0.3.0 版的 8,047 毫秒降到 5 毫秒，结果一致。推导见[英文版](README.md#exact-durbin-watson-bounds)。
 
 ### 2SLS 稳健标准误（仓库源码版）
 
@@ -157,6 +159,26 @@ moon test --frozen --target wasm
 
 [随机对照数据](testdata/golden/random/)覆盖 84 个 OLS、72 个 WLS 和 60 个 2SLS 设计，种子为 20261212。与 statsmodels 0.15.0 和 SciPy 1.15.3 对照，常规数值检查采用相对容差 1e-9 并处理接近零的值，DW 临界值容差为 1e-8。自由度和判定逐项精确比较。
 
+## 数值精度
+
+[NIST 统计参考数据集](https://www.itl.nist.gov/div898/strd/lls/lls.shtml)是检验回归软件精度的通行标准，附有 15 位认证值，其中几道题专门用来难倒软件。下表是全部系数、全部标准误中正确有效数字最少的位数，满分 15。
+
+| 数据集 | 系数：regdiag | statsmodels | 标准误：regdiag | statsmodels |
+|---|---:|---:|---:|---:|
+| Norris | 13.3 | 13.0 | 13.9 | 13.8 |
+| Pontius | 12.2 | 6.2 | 12.7 | 9.2 |
+| NoInt1 | 14.7 | 14.7 | 15.0 | 15.0 |
+| NoInt2 | 15.0 | 15.0 | 15.0 | 14.8 |
+| Filip | 7.5 | 0.0 | 7.4 | 0.0 |
+| Longley | 13.0 | 10.9 | 12.3 | 12.6 |
+| Wampler1 | 9.5 | 9.4 | – | – |
+| Wampler2 | 12.6 | 10.2 | – | – |
+| Wampler3 | 9.5 | 9.4 | 13.6 | 10.2 |
+| Wampler4 | 7.8 | 8.0 | 13.6 | 10.2 |
+| Wampler5 | 5.8 | 6.0 | 13.6 | 10.2 |
+
+Wampler1、Wampler2 是完全拟合，标准误为零。Filip 是十次多项式。运行 `python tools/nist_strd.py` 可复现，脚本从 NIST 官网下载数据，仓库不转载。常规测试另有八个病态设计，参照值由有理数精确算出，不依赖任何统计软件。
+
 ## 性能
 
 安装[指定版本的 Python 依赖](tools/requirements.txt)后，在源码根目录运行 `python tools/compare.py`。[保留的实测结果](tools/compare/results.csv)按毫秒计。作者的 Windows 笔记本使用 Moon 0.1.20261207、Node 24.15.0、NumPy 2.2.6、SciPy 1.15.3 和 statsmodels 0.15.0。MoonBit 用 release 构建，Python 端限制 BLAS 单线程。两端使用相同的合成样本，预热一次，取三次中位数。
@@ -176,6 +198,12 @@ moon test --frozen --target wasm
 
 ## 适用范围与参考
 
-QR 主元低于列范数的 1e-10 时判作共线，statsmodels 的伪逆处理可能给出不同结果。G-Q 排序遇到相同值时保留原顺序。暂不支持面板固定效应、聚类标准误、非线性模型或 ARIMA 等时间序列模型。
+QR 主元低于列范数的 1e-10 时判作共线，statsmodels 的伪逆处理可能给出不同结果。G-Q 排序遇到相同值时保留原顺序。
+
+G-Q 单侧检验的 p 值与 statsmodels 0.15.0 不同。统计量是 s₂²/s₁²，零假设下服从 F(第二段自由度, 第一段自由度)。statsmodels 的两个单侧 p 值把两个自由度写反了，它自己返回的 `df_fval` 和双侧 p 值用的是正确顺序。两段样本等长时结果相同。两段分别有 10 和 16 个观测、三个系数、F=2.5 时，正确的 p 值是 0.114，statsmodels 给出 0.073。
+
+mooncakes 上的 [`moonbitstack/moonstat`](https://mooncakes.io/docs/moonbitstack/moonstat) 提供通用统计功能，包括分布、假设检验、广义线性模型和 OLS/WLS 拟合。regdiag 关注拟合之后的问题：模型假设是否成立，不成立时怎样修正推断，以及工具变量估计。
+
+暂不支持面板固定效应、聚类标准误、非线性模型或 ARIMA 等时间序列模型。
 
 实现及示例使用 [MIT 许可证](LICENSE)。算法与验证依据包括 Newey 与 West（1987）、Imhof（1961）、Savin 与 White（1977）及 statsmodels、SciPy。详见[文献、数据来源及开发说明](README.md#development-notes-references-and-license)。

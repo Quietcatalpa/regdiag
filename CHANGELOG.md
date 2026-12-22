@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Durbin-Watson bounds use a closed form for the sums over all eigenvalues. One evaluation costs `O(k)` instead of `O(n)`: both bounds take about 5 ms at any sample size (8 s at `n = 5000` before), and reports on 100,000 rows finish in seconds.
+- `GqTest::df1` and `df2` (and `gq.df1`, `gq.df2` in JSON) are the numerator and denominator of the F distribution, that is, the second and first subsample. Reports print them in that order.
+- Coefficient tables switch to scientific notation below `1e-4` and from `1e6`, where a fixed format printed `0.000000` or overflowed the column.
+- Autocorrelation advice notes when HAC standard errors are already in use.
+- Reports contain no terminal escape codes.
+
+### Added
+
+- `RegError`, `WeightError`, `DataError` and `LinalgError` implement `Show`, so `println("\{error}")` prints the reason.
+- 2SLS on the command line accepts models without exogenous regressors (`--x` may be omitted with `--endog`).
+- Accuracy tests on eight ill-conditioned designs against exact rational arithmetic, and `tools/nist_strd.py` for the NIST StRD certified values.
+
+### Fixed
+
+- One-sided Goldfeld-Quandt p-values used swapped degrees of freedom, following statsmodels 0.15.0. They differ when the subsamples have unequal sizes.
+- CSV files that are not UTF-8 (Excel's default "CSV" on Chinese Windows) are reported as such instead of as duplicate or unknown columns.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

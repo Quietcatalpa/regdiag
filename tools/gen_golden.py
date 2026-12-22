@@ -1153,6 +1153,7 @@ test "golden DW report at alpha=0.95" {{
 
 
 def main():
+    from gen_exact_golden import gen_exact
     from gen_random_golden import gen_random
 
     n = gen_dist()
@@ -1169,6 +1170,7 @@ def main():
     print(f"{gen_infl()} collinearity/normality/influence golden test(s)")
     print(f"{gen_iv()} 2SLS golden test(s)")
     print(f"{gen_dw_bounds()} Durbin-Watson bound golden test(s)")
+    print(f"{gen_exact()} exact-arithmetic golden test(s)")
     print(f"{gen_random()} random differential golden test(s)")
 
 

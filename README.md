@@ -135,9 +135,10 @@ Pass `rows=cases.kept` to report influential observations by their original CSV 
 - [Data format (CSV)](#data-format-csv)
 - [Error handling](#error-handling)
 - [Exact Durbin-Watson bounds](#exact-durbin-watson-bounds)
+- [Numerical accuracy](#numerical-accuracy)
 - [How it is verified](#how-it-is-verified)
 - [Cook's distance screening benchmark](#cooks-distance-screening-benchmark)
-- [Not in scope & known limitations](#not-in-scope--known-limitations)
+- [Scope and differences from statsmodels](#scope-and-differences-from-statsmodels)
 - [Development notes, references, and license](#development-notes-references-and-license)
 
 ## API at a glance
@@ -164,7 +165,7 @@ Pass `rows=cases.kept` to report influential observations by their original CSV 
 | `m.jarque_bera()` | Residual normality test |
 | `m.influence()` | Leverage, studentised residuals, Cook's D, p-values, DFFITS, and DFBETAS |
 | `m.wald_f(idx, cov)` | Joint Wald F test that chosen coefficients are zero |
-| `dw_critical_bounds(n, k', alpha=0.05)` | Exact Durbin-Watson critical bounds for any `n` and `k'` |
+| `dw_critical_bounds(n, k', alpha=0.05)` | Exact Durbin-Watson critical bounds for any `n` and `k'`, in milliseconds |
 | `m.summary(cov=, alpha=, ...)`, `m.to_json(cov=, alpha=)`, `m.diagnose(cov=, alpha=)` | OLS text report, JSON report, and diagnostic findings |
 | `w.summary(cov=, alpha=, ...)`, `w.to_json(cov=, alpha=)` | WLS text and JSON reports |
 | `iv.summary(cov=, alpha=, ...)`, `iv.to_json(cov=, alpha=)` | 2SLS text and JSON reports |
@@ -213,7 +214,7 @@ Condition number             3521.73
 Diagnostics
   Breusch-Pagan (Koenker)     LM = 47.335, df = 3, p = 0.0000
   White                       LM = 54.949, df = 8, p = 0.0000
-  Goldfeld-Quandt (sorted by exper) F(257, 258) = 1.227, p = 0.0505
+  Goldfeld-Quandt (sorted by exper) F(258, 257) = 1.227, p = 0.0505
   Durbin-Watson               d = 1.9927, 5% bounds 1.845 / 1.868
   Breusch-Godfrey (2 lags)    LM = 0.120, lags = 2, p = 0.9419
   Ramsey RESET                F(2, 517) = 2.610, p = 0.0745
@@ -227,7 +228,7 @@ Conclusions
   - Ramsey RESET (p = 0.0745): fail to reject the specified functional form at the 5% level
   - Jarque-Bera (p = 0.0000): residuals are not normal: small-sample t/F p-values are approximate
   - Largest VIF: strong collinearity: coefficients of collinear regressors are imprecise
-  - Cook's distance > 4/n: influential observations: check them and re-estimate without them
+  - Cook's distance > 4/n: influential observations: check them for errors and compare the estimates without them
 ```
 
 ### Switching to HC3 robust standard errors
@@ -289,7 +290,7 @@ With `--json`, the top-level `chow` object provides `split`, `sort_by` (variable
 
 ## Newey–West (HAC) standard errors
 
-Use `--robust hac` with OLS or WLS. Observations are ordered as in the complete-case sample (missing rows are skipped). `--hac-lags N` accepts `0 <= N < n` (`0` equals HC0); when omitted, the lag count defaults to `floor(4 * (n / 100)^(2 / 9))` as in statsmodels' `cov_hac`. Inference uses Bartlett weights, `use_correction=False`, `use_t=False`, and the standard normal distribution.
+Use `--robust hac` with OLS, WLS or 2SLS. Observations are ordered as in the complete-case sample (missing rows are skipped). `--hac-lags N` accepts `0 <= N < n` (`0` equals HC0); when omitted, the lag count defaults to `floor(4 * (n / 100)^(2 / 9))` as in statsmodels' `cov_hac`. Inference uses Bartlett weights, `use_correction=False`, `use_t=False`, and the standard normal distribution.
 
 ```bash
 moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
@@ -387,7 +388,7 @@ moon run --frozen cmd/main -- --data examples/iv.csv --y y --x w --endog x --ins
 ```
 
 On this synthetic sample, the coefficient of x is 1.998377 and its HC3 standard
-error is 0.032741. The API accepts `iv.bse(cov=HC3)`, `iv.pvalues(cov=HC3)`
+error is 0.032741. A model without exogenous regressors leaves out `--x`. The API accepts `iv.bse(cov=HC3)`, `iv.pvalues(cov=HC3)`
 and `iv.cov_params(HC3)`. These options are in the repository version.
 
 For projected regressors H = Pz X, use A = (HᵀH)⁻¹Hᵀ and structural residuals
@@ -435,7 +436,7 @@ First stage
 
 ## Data format (CSV)
 
-`regdiag` reads UTF-8 CSV tables with `@data.parse_csv` and `--data FILE.csv`.
+`regdiag` reads UTF-8 CSV tables with `@data.parse_csv` and `--data FILE.csv`. Excel saves plain "CSV" in the system code page (GBK on Chinese Windows). When that garbles a name or number the model needs, the CLI says so and asks for "CSV UTF-8 (Comma delimited)".
 
 ### Supported
 
@@ -494,7 +495,7 @@ CSV errors use one-based physical line numbers, which include the header and bla
 
 ## Exact Durbin-Watson bounds
 
-Textbooks print Durbin-Watson critical values in tables for a few `(n, k')` pairs. `regdiag` computes them for any `n` and `k'`: each bound is a ratio of quadratic forms in normal variables whose weights are the eigenvalues `2(1 - cos(pi * j / n))` of the Durbin-Watson matrix; its distribution is evaluated with Imhof's (1961) inversion integral (adaptive Gauss-Kronrod quadrature) and the critical value is found by Illinois regula falsi. Results agree with an independent SciPy computation to `1e-8` and reproduce the published Savin-White (1977) table:
+Textbooks print Durbin-Watson critical values in tables for a few `(n, k')` pairs. `regdiag` computes them for any `n` and `k'`: each bound is a ratio of quadratic forms in normal variables whose weights are the eigenvalues `2(1 - cos(pi * j / n))` of the Durbin-Watson matrix; its distribution is evaluated with Imhof's (1961) inversion integral (adaptive Gauss-Kronrod quadrature) and the critical value is found by Illinois regula falsi. Results agree with an independent SciPy computation to `1e-10` and reproduce the published Savin-White (1977) table:
 
 | n | k' | d_L | d_U |
 |---|---|---|---|
@@ -502,6 +503,36 @@ Textbooks print Durbin-Watson critical values in tables for a few `(n, k')` pair
 | 30 | 2 | 1.284 | 1.567 |
 | 50 | 2 | 1.462 | 1.628 |
 | 100 | 1 | 1.654 | 1.694 |
+
+The integrand needs `sum atan(l_j u)` and `sum ln(1 + l_j^2 u^2)` over all `n - k` eigenvalues. Over the whole spectrum, `prod (1 - i u l_j)` is the determinant of a tridiagonal Toeplitz matrix with a closed form, so `regdiag` evaluates both sums in `O(k)` and the bounds stay exact at any sample size. Both bounds for `k' = 3`, release mode on the author's Windows laptop:
+
+| n | Every eigenvalue (0.3.0) | Closed form, wasm-gc | Closed form, JS |
+|---:|---:|---:|---:|
+| 1,000 | 449 ms | 4.8 ms | 6.9 ms |
+| 5,000 | 8,047 ms | 5.0 ms | 9.6 ms |
+| 100,000 | – | 5.1 ms | 8.3 ms |
+
+## Numerical accuracy
+
+`regdiag` solves least squares by Householder QR and never forms `X'X` to get coefficients or standard errors. The [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/lls/lls.shtml) are the standard test of this: eleven linear regressions with certified values, several of them built to break regression software. The table shows the smallest number of correct significant digits over all coefficients and all standard errors (15 is the maximum; statsmodels 0.15.0 with its default pseudo-inverse solver):
+
+| Problem | Coefficients: regdiag | statsmodels | Standard errors: regdiag | statsmodels |
+|---|---:|---:|---:|---:|
+| Norris | 13.3 | 13.0 | 13.9 | 13.8 |
+| Pontius | 12.2 | 6.2 | 12.7 | 9.2 |
+| NoInt1 | 14.7 | 14.7 | 15.0 | 15.0 |
+| NoInt2 | 15.0 | 15.0 | 15.0 | 14.8 |
+| Filip | 7.5 | 0.0 | 7.4 | 0.0 |
+| Longley | 13.0 | 10.9 | 12.3 | 12.6 |
+| Wampler1 | 9.5 | 9.4 | – | – |
+| Wampler2 | 12.6 | 10.2 | – | – |
+| Wampler3 | 9.5 | 9.4 | 13.6 | 10.2 |
+| Wampler4 | 7.8 | 8.0 | 13.6 | 10.2 |
+| Wampler5 | 5.8 | 6.0 | 13.6 | 10.2 |
+
+Wampler1 and Wampler2 are exact fits, so their standard errors are zero. Filip is a tenth-degree polynomial. Reproduce the table with `python tools/nist_strd.py`, which downloads the data from NIST (they are not redistributed here).
+
+The regular test suite holds this accuracy in place with eight ill-conditioned designs whose reference values come from exact rational arithmetic instead of another program: Longley, Wampler1–5, a quadratic in calendar years and regressors that differ by twelve orders of magnitude (`tools/gen_exact_golden.py`).
 
 ## How it is verified
 
@@ -520,10 +551,11 @@ The library test suite passes on MoonBit's `wasm-gc`, `js` (Node.js), and `wasm`
 * **Chow** — 12 cases across four data sets within a relative `1e-9` against pooled/separate statsmodels 0.15.0 fits and `scipy.stats.f.sf`.
 * **2SLS** — over-identified, just-identified, and weak-instrument designs against statsmodels `IV2SLS`, plus first-stage F against `OLS.f_test`.
 * **Coefficient confidence intervals** — 159 fit, covariance, and alpha combinations (`0.01`, `0.05`, `0.10`) across OLS, WLS, and 2SLS within a relative `1e-9`.
-* **Durbin-Watson bounds** — against SciPy (`quad` + `brentq`) and the published Savin-White table.
+* **Ill-conditioned designs** — coefficients, classical and HC3 standard errors of eight designs against exact rational arithmetic, each number within a relative tolerance between `1e-11` (Longley) and `1e-4` (Wampler5, whose coefficients are 1 under noise of order `1e7`).
+* **Durbin-Watson bounds** — against SciPy (`quad` + `brentq`, one eigenvalue at a time) for `n` from 15 to 50,000, the published Savin-White table, and the direct eigenvalue sum.
 * **Random differential tests** — 216 generated cases from NumPy's PCG64 generator with seed `20261212` run as part of `moon test --frozen`. The suite covers 84 OLS, 72 WLS, and 60 2SLS designs with 18–64 observations, 1–6 coefficients, with and without intercepts, and varied collinearity, heteroskedasticity, and serial correlation.
   * Every OLS and WLS design checks NonRobust, HC0–HC3, and Bartlett HAC with a sampled lag from 0–8, including full covariance matrices, coefficient inference, and overall F tests. The 2SLS cases check classical structural inference and first-stage statistics with one or two endogenous regressors and just- or over-identified designs. Confidence levels are sampled at 90%, 95%, and 99%.
-  * OLS cases check Wald F, Breusch-Godfrey, Goldfeld-Quandt in all three directions, Chow, Ramsey RESET, Jarque-Bera, VIF, and per-observation influence. Designs with intercepts also check both Breusch-Pagan variants, White, and the exact Durbin-Watson bounds via SciPy. The Durbin-Watson statistic is checked in every OLS case.
+  * OLS cases check Wald F, Breusch-Godfrey, Goldfeld-Quandt in all three directions (one-sided p-values from SciPy, see [below](#where-the-numbers-differ-from-statsmodels)), Chow, Ramsey RESET, Jarque-Bera, VIF, and per-observation influence. Designs with intercepts also check both Breusch-Pagan variants, White, and the exact Durbin-Watson bounds via SciPy. The Durbin-Watson statistic is checked in every OLS case.
   * The suite uses the existing `1e-9` relative tolerance and near-zero vector floor, and `1e-8` for exact Durbin-Watson bounds. Degrees of freedom, counts, and decisions are checked exactly. For one-predictor designs without an intercept, regdiag returns VIF 1, the value for an empty auxiliary model, which statsmodels does not evaluate. The random DFBETAS fixtures use the statsmodels SVD pseudoinverse to compute the coefficient changes directly and statsmodels leave-one-out estimates for the residual variances. This avoids cancellation when statsmodels subtracts nearly equal coefficients in its DFBETAS property.
 
 ```bash
@@ -586,7 +618,7 @@ Run `python tools/bench_cooks.py` with Moon and Node on `PATH` after fetching de
 | 1,000 | 8 | 13 | 0.49740000 | 0.00396600 |
 | 10,000 | 24 | 62 | 16.97291250 | 0.03710200 |
 
-## Not in scope & known limitations
+## Scope and differences from statsmodels
 
 ### Not in scope
 
@@ -595,11 +627,15 @@ Run `python tools/bench_cooks.py` with Moon and Node on `PATH` after fetching de
 * Time-series models (ARIMA, VAR, GARCH)
 * Plotting
 
-### Known limitations
+### Where the numbers differ from statsmodels
 
+* **One-sided Goldfeld-Quandt p-values.** The statistic is `s2^2 / s1^2`, so its null distribution is `F(df of the second subsample, df of the first)`. statsmodels 0.15.0 swaps the two in both one-sided p-values, although its own `df_fval` and two-sided p-value use this order. The results agree when the subsamples have equal size. With 10 and 16 observations, three coefficients and `F = 2.5`, the p-value is 0.114 and statsmodels returns 0.073.
+* **Ill-conditioned designs.** See [Numerical accuracy](#numerical-accuracy).
 * **Collinearity threshold.** A column is treated as collinear when its QR pivot falls below `1e-10` of its norm. Nearly collinear (but not exact) designs are fitted and reported with a large VIF and condition number rather than rejected. statsmodels uses a pseudo-inverse instead and silently returns minimum-norm coefficients for exactly collinear designs.
 * **Goldfeld-Quandt ordering.** Ties in the sorting column keep their original order (stable sort); statsmodels uses an unstable `argsort`, so results can differ when the sorting column has ties.
-* **Durbin-Watson bounds cost.** Each bound solves a root-finding loop over `n - k` eigenvalues where each function evaluation performs adaptive Gauss-Kronrod quadrature of Imhof's integral, so large samples cost substantially more than closed-form diagnostics.
+### Related packages
+
+[`moonbitstack/moonstat`](https://mooncakes.io/docs/moonbitstack/moonstat) covers general statistics on mooncakes.io: distributions, hypothesis tests, generalized linear models and OLS/WLS fits with classical or HC covariance. `regdiag` is about the regression report: whether the assumptions behind a fit hold (heteroskedasticity, autocorrelation, functional form, structural breaks, collinearity, influence), standard errors that survive when they do not, including HAC, and instrumental variables with first-stage diagnostics.
 
 ## Development notes, references, and license
 
