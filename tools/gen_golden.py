@@ -328,7 +328,8 @@ test "golden ols {name} {sm_cov}" {{
 # ---------------------------------------------------------------- heteroskedasticity
 def gen_het():
     import warnings
-    from statsmodels.stats.diagnostic import het_breuschpagan, het_goldfeldquandt, het_white
+    from goldfeld_quandt import goldfeld_quandt
+    from statsmodels.stats.diagnostic import het_breuschpagan, het_white
 
     ds_all = datasets()
     body = []
@@ -373,8 +374,7 @@ test "golden het {name} white" {{
             assert len(np.unique(col)) == len(col), "ties would make argsort order ambiguous"
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            out = het_goldfeldquandt(res.model.endog, res.model.exog, alternative=alt_sm[alt], **kw)
-        fval, pval = float(out[0]), float(out[1])
+            fval, pval, _, _ = goldfeld_quandt(res.model.endog, res.model.exog, alt_sm[alt], **kw)
         payload[f"{name}_gq_{alt}_{kw}"] = [fval, pval]
         args = []
         if "idx" in kw:
@@ -863,7 +863,8 @@ def gen_report_diagnostics():
     from unittest.mock import patch
 
     import statsmodels
-    from statsmodels.stats.diagnostic import acorr_breusch_godfrey, het_goldfeldquandt
+    from goldfeld_quandt import goldfeld_quandt
+    from statsmodels.stats.diagnostic import acorr_breusch_godfrey
 
     cases = {"example_wage": example_wage(), "small20": datasets()["small20"]}
     payload = dict(statsmodels=statsmodels.__version__, datasets={})
@@ -880,21 +881,19 @@ def gen_report_diagnostics():
         payload["datasets"][name] = case
         for var in ds["x"][:2]:
             column = res.model.exog_names.index(var)
-            kwargs = dict(idx=column, alternative="increasing", store=True)
             if stable_ties:
                 with patch("statsmodels.stats.diagnostic.np.argsort", new=partial(np.argsort, kind="stable")):
-                    gq = het_goldfeldquandt(y, X, **kwargs)
+                    fval, pval, df1, df2 = goldfeld_quandt(y, X, "increasing", idx=column)
             else:
                 assert len(np.unique(X[:, column])) == len(X)
-                gq = het_goldfeldquandt(y, X, **kwargs)
-            df2, df1 = gq.res_store.df_fval  # statsmodels stores the second sample first
-            case["gq"][var] = dict(column=column, fvalue=float(gq.fval), pvalue=float(gq.pval),
+                fval, pval, df1, df2 = goldfeld_quandt(y, X, "increasing", idx=column)
+            case["gq"][var] = dict(column=column, fvalue=fval, pvalue=pval,
                                    df1=float(df1), df2=float(df2))
             body.append(f"""
 ///|
 test "golden report {name} gq_sort={var}" {{
   let m = {fit}
-  check_report_gq(m, {column}, "{var}", {mbt_floats([gq.fval, gq.pval])},
+  check_report_gq(m, {column}, "{var}", {mbt_floats([fval, pval])},
     df=({mbt_float(df1)}, {mbt_float(df2)}))
 }}
 """)

@@ -74,12 +74,12 @@ fn write_coefficient_table(
   for c in coefficients {
     b.write_string(
       rpad(c.name, name_width) +
-      lpad(fmt_fixed(c.estimate, coefficient_digits), value_width) +
-      lpad(fmt_fixed(c.se, coefficient_digits), value_width) +
-      lpad(fmt_fixed(c.stat, coefficient_digits), value_width) +
+      lpad(fmt_number(c.estimate, coefficient_digits), value_width) +
+      lpad(fmt_number(c.se, coefficient_digits), value_width) +
+      lpad(fmt_number(c.stat, coefficient_digits), value_width) +
       lpad(fmt_fixed(c.pvalue, pvalue_digits), pvalue_width) +
-      lpad(fmt_fixed(c.lower, coefficient_digits), value_width) +
-      lpad(fmt_fixed(c.upper, coefficient_digits), value_width) +
+      lpad(fmt_number(c.lower, coefficient_digits), value_width) +
+      lpad(fmt_number(c.upper, coefficient_digits), value_width) +
       "\n",
     )
   }
@@ -122,21 +122,28 @@ fn Ols::write_fit_statistics(
   }
   let fixed = value => fmt_fixed(value, fit_digits)
   let short = value => fmt_fixed(value, fit_short_digits)
+  // Statistics in units of the response can have any magnitude.
+  let scaled = value => fmt_number(value, fit_digits)
   b.write_string("\n")
-  row("R-squared", fixed(self.rsquared()), "Mean dependent var", fixed(ybar))
+  row("R-squared", fixed(self.rsquared()), "Mean dependent var", scaled(ybar))
   row(
     "Adjusted R-squared",
     fixed(self.rsquared_adj()),
     "S.D. dependent var",
-    fixed(sd),
+    scaled(sd),
   )
   row(
     "S.E. of regression",
-    fixed(self.scale().sqrt()),
+    scaled(self.scale().sqrt()),
     "AIC",
     short(self.aic()),
   )
-  row("Sum squared resid", short(self.ssr), "BIC", short(self.bic()))
+  row(
+    "Sum squared resid",
+    fmt_number(self.ssr, fit_short_digits),
+    "BIC",
+    short(self.bic()),
+  )
   row(
     "Log likelihood",
     short(self.llf()),
@@ -170,15 +177,13 @@ fn write_diagnostics(
     } else {
       ", p = \{fmt_fixed(f.pvalue, pvalue_digits)}"
     }
-    let line = "  " +
+    b.write_string(
+      "  " +
       rpad(f.name, (f.name.length() + 1).max(diagnostic_name_width)) +
       f.statistic +
-      ptext
-    if f.flagged && f.name.has_prefix(gq_name_prefix) {
-      b.write_string("\u001b[31m\{line}\u001b[0m\n")
-    } else {
-      b.write_string(line + "\n")
-    }
+      ptext +
+      "\n",
+    )
   }
   b.write_string("\nConclusions\n")
   if !findings.any(f => f.flagged) {

@@ -454,8 +454,8 @@ fn check_random_heteroskedasticity(
     check_vec("Goldfeld-Quandt \{i}", [gq.fvalue, gq.pvalue], want.gq[i])
     assert_eq(gq.alternative, alternative)
     assert_eq(gq.split, split)
-    assert_eq(gq.df1, (split - m.k).to_double())
-    assert_eq(gq.df2, (m.nobs - split - want.drop - m.k).to_double())
+    assert_eq(gq.df1, (m.nobs - split - want.drop - m.k).to_double())
+    assert_eq(gq.df2, (split - m.k).to_double())
   }
 }
 

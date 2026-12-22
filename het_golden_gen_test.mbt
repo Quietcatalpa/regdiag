@@ -130,7 +130,7 @@ test "golden het single30 goldfeld-quandt Increasing idx=1 split=12 drop=4" {
     alternative=@regdiag.Alternative::Increasing,
   )
   check_vec("gq", [gq.fvalue, gq.pvalue], [
-    0.13823025882844134, 0.9981057874042547,
+    0.13823025882844134, 0.9989621132738642,
   ])
 }
 

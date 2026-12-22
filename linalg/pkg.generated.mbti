@@ -24,6 +24,7 @@ pub(all) suberror LinalgError {
   RankDeficient(Int32)
   BadShape(String)
 }
+pub impl Show for LinalgError
 
 // Types and methods
 pub struct Mat {

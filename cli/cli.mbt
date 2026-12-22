@@ -12,14 +12,12 @@ pub(all) suberror CliError {
 /// A readable message for errors raised while building or fitting a model.
 fn model_error(e : Error) -> String {
   match e {
-    @data.UnknownColumn(name) => "no column named \{name}"
-    @regdiag.Collinear(name) =>
-      "\{name} is an exact linear combination of the other regressors (perfect collinearity); drop it"
     @regdiag.TooFewObservations(nobs~, k~) =>
       "only \{nobs} complete observations for \{k} coefficients"
-    @regdiag.Shape(msg) => msg
-    @regdiag.WeightLength(expected~, actual~) =>
-      "expected \{expected} weights, got \{actual}"
+    @regdiag.RegError::Collinear(_) as e => "\{e}"
+    @regdiag.RegError::Shape(_) as e => "\{e}"
+    @regdiag.WeightError::WeightLength(..) as e => "\{e}"
+    @data.DataError::UnknownColumn(_) as e => "\{e}"
     _ => "the model could not be fitted"
   }
 }

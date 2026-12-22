@@ -31,4 +31,4 @@ Diagnostics
 Conclusions
   - Ramsey RESET (p = 0.5447): fail to reject the specified functional form at the 5% level
   - Jarque-Bera (p = 0.0475): residuals are not normal: small-sample t/F p-values are approximate
-  - Cook's distance > 4/n: influential observations: check them and re-estimate without them
+  - Cook's distance > 4/n: influential observations: check them for errors and compare the estimates without them

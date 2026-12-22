@@ -29,10 +29,8 @@ fn Finding::conclusion(self : Finding) -> String {
 ///|
 fn unavailable_finding(name : String, e : RegError) -> Finding {
   let reason = match e {
-    Shape(msg) => msg
     Collinear(name) => "\{name} is collinear in the test regression"
-    TooFewObservations(nobs~, k~) =>
-      "only \{nobs} observations for \{k} coefficients"
+    e => "\{e}"
   }
   {
     name,
@@ -124,7 +122,7 @@ fn Ols::report_findings(
       chow_finding(result, chow_sort.map(i => self.names[i]), alpha, level),
     )
   }
-  self.append_serial_correlation(out, alpha, level, bg_lags)
+  self.append_serial_correlation(out, cov, alpha, level, bg_lags)
   self.append_reset_finding(out, alpha, level)
   out.push(self.jarque_bera_finding(alpha))
   self.append_vif_finding(out)
@@ -232,11 +230,17 @@ fn Ols::append_gq_finding(
 fn Ols::append_serial_correlation(
   self : Ols,
   out : Array[Finding],
+  cov : CovType,
   alpha : Double,
   level : String,
   bg_lags : Int32?,
 ) -> Unit raise RegError {
   let n = self.nobs
+  let hac_note = match cov {
+    HAC(maxlags~) if maxlags > 0 =>
+      Some("\{cov.label()} standard errors are already in use")
+    _ => None
+  }
   let dw_min_residual_df = 3
   if self.has_intercept && self.k > 1 && n - self.k >= dw_min_residual_df {
     let dw = self.durbin_watson_test(alpha~)
@@ -247,7 +251,10 @@ fn Ols::append_serial_correlation(
       "\{fmt_fixed(dw.lower, test_stat_digits)} / \{fmt_fixed(dw.upper, test_stat_digits)}",
       pvalue: @double.not_a_number,
       flagged: dw.decision == "positive autocorrelation",
-      advice: "positive first-order autocorrelation (\{dw.decision}); standard errors are too small",
+      advice: "positive first-order autocorrelation: " +
+      hac_note.unwrap_or(
+        "standard errors are likely too small, use HAC standard errors (--robust hac)",
+      ),
     })
   }
   // Default BG uses min(10, n / 5). It needs at least one lag.
@@ -266,7 +273,10 @@ fn Ols::append_serial_correlation(
           (if bg_lags is Some(lags) { ", lags = \{lags}" } else { "" }),
           pvalue: bg.lm_pvalue,
           flagged: bg.lm_pvalue < alpha,
-          advice: "residual autocorrelation: consider lags or HAC standard errors",
+          advice: "residual autocorrelation: " +
+          hac_note.unwrap_or(
+            "consider lagged variables or HAC standard errors (--robust hac)",
+          ),
         })
     }
   }
@@ -380,6 +390,6 @@ fn Ols::cooks_finding(self : Ols, rows : Array[Int32]?) -> Finding {
     }),
     pvalue: @double.not_a_number,
     flagged: count > 0,
-    advice: "influential observations: check them and re-estimate without them",
+    advice: "influential observations: check them for errors and compare the estimates without them",
   }
 }

@@ -48,7 +48,7 @@ test "text report of the n = 20 data set" {
       #|Conclusions
       #|  - Breusch-Pagan (Koenker) (p = 0.0361): heteroskedasticity: use robust standard errors (--robust hc3)
       #|  - Ramsey RESET (p = 0.1767): fail to reject the specified functional form at the 5% level
-      #|  - Cook's distance > 4/n: influential observations: check them and re-estimate without them
+      #|  - Cook's distance > 4/n: influential observations: check them for errors and compare the estimates without them
       #|
     ),
   )
@@ -200,7 +200,7 @@ test "Goldfeld-Quandt is opt-in and flags increasing residual variance" {
   )
   assert_true(findings[j].advice.contains("WLS"))
   let text = m.summary(gq_sort=1)
-  assert_true(text.contains("\u001b[31m  " + name + " F(257, 258) = 4.042"))
+  assert_true(text.contains("  " + name + " F(258, 257) = 4.042"))
   assert_true(
     text.contains(
       "- " + name + " (p = 0.0000): residual variance increases with educ",
@@ -575,4 +575,93 @@ test "2SLS text summary flags weak first-stage instruments" {
   )
   let text = iv.summary()
   assert_true(text.contains("weak instruments for x (F < 10)"))
+}
+
+///|
+test "small and large magnitudes use scientific notation" {
+  let x : FixedArray[Double] = [
+    100000.0, 250000.0, 400000.0, 550000.0, 700000.0, 900000.0,
+  ]
+  let y : FixedArray[Double] = [
+    3.1e-4, 7.4e-4, 1.21e-3, 1.66e-3, 2.09e-3, 2.71e-3,
+  ]
+  let small = @data.DataFrame::from_columns(["y", "x"], [y, x])
+  let text = fit_frame(small, "y", ["x"], true).summary()
+  assert_true(text.contains("x                 3.000769E-09"))
+  assert_false(text.contains("  0.000000      0.000000"))
+  let large = @data.DataFrame::from_columns(["y", "x"], [
+    y.map(v => v * 1.0e13),
+    x,
+  ])
+  let text = fit_frame(large, "y", ["x"], true).summary()
+  assert_true(text.contains("1.453333E+10"))
+  // Columns stay aligned: every table row has the width of its header.
+  let lines = text.split("\n").map(line => line.to_owned()).collect()
+  guard lines.search_by(line => line.has_prefix("Variable")) is Some(header) else {
+    fail("missing coefficient table")
+  }
+  for line in [lines[header + 1], lines[header + 2]] {
+    assert_eq(line.length(), lines[header].length())
+  }
+}
+
+///|
+test "autocorrelation advice depends on the covariance in use" {
+  let m = fit_frame(data_ar1_100(), "y", ["x"], true)
+  let advice = (cov : @regdiag.CovType, prefix : String) => {
+    let findings = m.diagnose(cov~)
+    guard findings.search_by(f => f.name.has_prefix(prefix)) is Some(j) else {
+      fail("missing \{prefix}")
+    }
+    assert_true(findings[j].flagged)
+    findings[j].advice
+  }
+  for test_name in ["Durbin-Watson", "Breusch-Godfrey"] {
+    for cov in [@regdiag.NonRobust, HC3, HAC(maxlags=0)] {
+      assert_true(advice(cov, test_name).contains("(--robust hac)"))
+    }
+    assert_true(
+      advice(HAC(maxlags=4), test_name).has_suffix(
+        "HAC (Newey-West, 4 lags) standard errors are already in use",
+      ),
+    )
+  }
+}
+
+///|
+test "errors print their reason" {
+  let message = (f : () -> Unit raise) => {
+    try {
+      f()
+      "no error"
+    } catch {
+      e => "\{e}"
+    }
+  }
+  let df = @data.parse_csv("y,x,w\n1,2,1\n2,4,1\n3,6,-1\n")
+  let longer = @data.parse_csv("y,x\n1,2\n2,4\n3,6\n5,7\n")
+  inspect(
+    message(() => ignore(@regdiag.Ols::from_frame(longer, "y", ["x", "x"]))),
+    content="x is an exact linear combination of the other regressors (perfect collinearity); drop it",
+  )
+  inspect(
+    message(() => ignore(@regdiag.Ols::from_frame(df, "y", ["x", "w"]))),
+    content="only 3 observations for 3 coefficients",
+  )
+  inspect(
+    message(() => ignore(@regdiag.Ols::from_frame(df, "y", ["z"]))),
+    content="no column named z",
+  )
+  inspect(
+    message(() => ignore(@regdiag.Wls::from_frame(df, "y", ["x"], "w"))),
+    content="weight 3 must be finite and strictly positive",
+  )
+  inspect(
+    message(() => ignore(@regdiag.dw_critical_bounds(3, 1))),
+    content="need k' >= 1 and at least 3 residual degrees of freedom",
+  )
+  inspect(
+    message(() => ignore(@linalg.Mat::from_rows([[1.0], [1.0, 2.0]]))),
+    content="row 1 has 2 entries, expected 1",
+  )
 }

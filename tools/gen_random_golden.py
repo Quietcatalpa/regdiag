@@ -10,7 +10,6 @@ from statsmodels.sandbox.regression.gmm import IV2SLS
 from statsmodels.stats.diagnostic import (
     acorr_breusch_godfrey,
     het_breuschpagan,
-    het_goldfeldquandt,
     het_white,
     linear_reset,
 )
@@ -25,6 +24,7 @@ from gen_golden import (
     reference_intervals,
     write_json,
 )
+from goldfeld_quandt import goldfeld_quandt
 
 SEED = 20261212
 CASE_COUNTS = {"ols": 84, "wls": 72, "iv": 60}
@@ -121,8 +121,7 @@ def residual_references(rng, result, settings):
     assert np.unique(x[:, sort_column]).size == n
     cut = int(rng.integers(k + 1, n - k))
     drop = int(rng.integers(0, min(3, n - k - cut - 1) + 1))
-    gq = [het_goldfeldquandt(y, x, idx=sort_column, split=cut, drop=drop,
-                           alternative=alt, result_object=True)
+    gq = [goldfeld_quandt(y, x, alt, idx=sort_column, split=cut, drop=drop)[:2]
           for alt in GQ_ALTERNATIVES]
     chow_sort = result.model.exog_names[sort_column] if rng.integers(2) else None
     chow = chow_reference(result, cut, chow_sort)
@@ -134,7 +133,7 @@ def residual_references(rng, result, settings):
         reset_power=power, reset=[scalar(reset_f.fvalue), scalar(reset_f.pvalue),
                                   scalar(reset_chi.statistic), scalar(reset_chi.pvalue)],
         reset_df_resid=int(reset_f.df_denom), sort_column=sort_column, drop=drop,
-        gq=[list(r[:2]) for r in gq], chow=chow, dw=dw,
+        gq=[list(r) for r in gq], chow=chow, dw=dw,
         jb=list(jarque_bera(resid)),
         # With one predictor and no intercept, the empty auxiliary model gives R² = 0.
         vif=[variance_inflation_factor(x, j) for j in range(k)] if k > 1 else [1.0],

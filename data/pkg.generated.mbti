@@ -22,6 +22,7 @@ pub(all) suberror DataError {
   UnknownColumn(String)
   UnterminatedQuote(line~ : Int32)
 }
+pub impl Show for DataError
 
 // Types and methods
 pub struct CompleteCases {

@@ -9,6 +9,19 @@ pub(all) suberror WeightError {
 }
 
 ///|
+/// Formats the reason for display: `println("\{error}")`.
+pub impl Show for WeightError with fn output(self, logger) {
+  match self {
+    WeightLength(expected~, actual~) =>
+      logger.write_string("expected \{expected} weights, got \{actual}")
+    InvalidWeight(row~) =>
+      logger.write_string(
+        "weight \{row + 1} must be finite and strictly positive",
+      )
+  }
+}
+
+///|
 /// Weighted least squares with positive precision weights. Fitted values and
 /// residuals are on the original response scale, and leverage is for the
 /// weighted design.

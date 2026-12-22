@@ -15,6 +15,16 @@ pub(all) suberror LinalgError {
 }
 
 ///|
+/// Formats the reason for display: `println("\{error}")`.
+pub impl Show for LinalgError with fn output(self, logger) {
+  match self {
+    RankDeficient(j) =>
+      logger.write_string("column \{j} depends linearly on earlier columns")
+    BadShape(message) => logger.write_string(message)
+  }
+}
+
+///|
 /// A dense `rows x cols` matrix stored in row-major order.
 pub struct Mat {
   /// Number of rows.

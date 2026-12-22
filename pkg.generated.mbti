@@ -22,12 +22,14 @@ pub(all) suberror RegError {
   TooFewObservations(nobs~ : Int32, k~ : Int32)
   Shape(String)
 }
+pub impl Show for RegError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WeightError {
   WeightLength(expected~ : Int32, actual~ : Int32)
   InvalidWeight(row~ : Int32)
 }
+pub impl Show for WeightError
 
 // Types and methods
 #derive(Eq, @debug.Debug)

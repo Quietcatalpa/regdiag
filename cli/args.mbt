@@ -21,6 +21,7 @@ pub let usage : String =
   #|--hac-lags N requires --robust hac and 0 <= N < complete observations.
   #|Without --hac-lags, HAC uses floor(4 * (n/100)^(2/9)).
   #|--weights VAR uses a column of finite, strictly positive WLS weights.
+  #|With --endog, --x lists the exogenous regressors and may be omitted.
   #|--gq-sort VAR uses a variable from --x.
   #|--bg-lags N takes a positive integer.
   #|--chow-break N tests for a break after N complete observations.
@@ -164,7 +165,11 @@ fn prepare_request(
 ) -> Request raise CliError {
   let path = required_option(opts.get("data"), "data")
   let y = required_option(opts.get("y"), "y")
-  let xs = list(required_option(opts.get("x"), "x"))
+  // A 2SLS model may have endogenous regressors only.
+  let xs = match opts.get("x") {
+    None if opts.contains("endog") => []
+    names => list(required_option(names, "x"))
+  }
   let na_values = opts.get("na").map(arg => list(arg, keep_empty=true))
   let intercept = !no_intercept
   let alpha = match opts.get("alpha") {

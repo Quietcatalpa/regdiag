@@ -15,6 +15,20 @@ pub(all) suberror RegError {
 }
 
 ///|
+/// Formats the reason for display: `println("\{error}")`.
+pub impl Show for RegError with fn output(self, logger) {
+  match self {
+    Collinear(name) =>
+      logger.write_string(
+        "\{name} is an exact linear combination of the other regressors (perfect collinearity); drop it",
+      )
+    TooFewObservations(nobs~, k~) =>
+      logger.write_string("only \{nobs} observations for \{k} coefficients")
+    Shape(message) => logger.write_string(message)
+  }
+}
+
+///|
 /// Covariance estimator for the coefficients.
 #derive(Debug, Eq)
 pub(all) enum CovType {

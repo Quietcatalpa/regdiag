@@ -6,16 +6,13 @@ fn read_frame(
   let { path, na_values, .. } = request
   let text = read_file(path) catch { _ => raise Usage("cannot read \{path}") }
   @data.parse_csv(text, na_values?, columns=request.csv_columns()) catch {
-    @data.NotNumeric(line~, column~, text~) =>
+    // The file reader replaces bytes it cannot decode, which garbles names and
+    // numbers. Name that cause instead of the symptom.
+    _ if text.contains("\u{FFFD}") || text.contains("\u{0}") =>
       raise Usage(
-        "line \{line}: \"\{text}\" in column \{column} is not a number",
+        "\{path} is not UTF-8 text; in Excel, save it as \"CSV UTF-8 (Comma delimited)\"",
       )
-    @data.RaggedRow(line~, fields~, expected~) =>
-      raise Usage("line \{line} has \{fields} fields, expected \{expected}")
-    @data.EmptyInput => raise Usage("\{path} is empty")
-    @data.DuplicateColumn(name) => raise Usage("column \{name} appears twice")
-    @data.UnterminatedQuote(line~) =>
-      raise Usage("unterminated quote starting on line \{line}")
-    @data.UnknownColumn(name) => raise Usage("no column named \{name}")
+    EmptyInput => raise Usage("\{path} is empty")
+    e => raise Usage("\{e}")
   }
 }

@@ -242,7 +242,7 @@ test "OLS CLI reports requested GQ and BG diagnostics" {
     "2",
   ]
   let text = run(args)
-  assert_true(text.contains("Goldfeld-Quandt (sorted by x2) F(1, 2) ="))
+  assert_true(text.contains("Goldfeld-Quandt (sorted by x2) F(2, 1) ="))
   assert_true(text.contains("Breusch-Godfrey (2 lags)"))
   assert_true(text.contains("lags = 2"))
   let json_args = args.copy()
@@ -253,7 +253,7 @@ test "OLS CLI reports requested GQ and BG diagnostics" {
   assert_true(json.contains("\"bg_lags\": 2"))
   assert_true(json.contains("Breusch-Godfrey (2 lags)"))
   args.push("--no-intercept")
-  assert_true(run(args).contains("Goldfeld-Quandt (sorted by x2) F(2, 3) ="))
+  assert_true(run(args).contains("Goldfeld-Quandt (sorted by x2) F(3, 2) ="))
 }
 
 ///|
@@ -357,6 +357,7 @@ test "errors are explained" {
       #|--hac-lags N requires --robust hac and 0 <= N < complete observations.
       #|Without --hac-lags, HAC uses floor(4 * (n/100)^(2/9)).
       #|--weights VAR uses a column of finite, strictly positive WLS weights.
+      #|With --endog, --x lists the exogenous regressors and may be omitted.
       #|--gq-sort VAR uses a variable from --x.
       #|--bg-lags N takes a positive integer.
       #|--chow-break N tests for a break after N complete observations.
@@ -480,7 +481,8 @@ test "OLS CLI applies alpha to confidence intervals and diagnostic conclusions" 
   )
   let levels = args + ["--alpha", "0.5"]
   let flagged = run(levels)
-  assert_true(flagged.contains("\u001b[31m  Goldfeld-Quandt"))
+  // Reports are plain text, without terminal escape codes.
+  assert_false(flagged.contains("\u{1b}"))
   assert_true(flagged.contains("- Goldfeld-Quandt"))
   assert_true(flagged.contains("- Breusch-Godfrey"))
   assert_true(
@@ -786,5 +788,49 @@ test "instruments without an endogenous variable must not silently run OLS" {
   assert_eq(
     run(["--data", "d.csv", "--y", "y", "--x", "x1", "--instruments", "z"]),
     "error: --instruments requires --endog",
+  )
+}
+
+///|
+test "2SLS may have no exogenous regressors" {
+  let iv_csv = "y,x,z\n3.1,1.2,1\n4.2,1.9,2\n6.8,3.3,3\n8.1,3.8,4\n9.7,5.1,5\n"
+  let args = [
+    "--data", "d.csv", "--y", "y", "--endog", "x", "--instruments", "z",
+  ]
+  let text = @cli.run(args, _ => iv_csv)
+  assert_true(text.contains("Method: Two-Stage Least Squares"))
+  assert_true(text.contains("x: R-squared ="))
+  // The two spellings describe the same model.
+  assert_eq(text, @cli.run(args + ["--x", " "], _ => iv_csv))
+  // Every other method still needs --x.
+  assert_true(
+    run(["--data", "d.csv", "--y", "y"]).has_prefix("error: --x is required\n"),
+  )
+}
+
+///|
+test "undecodable files are reported as an encoding problem" {
+  // File readers replace bytes that are not UTF-8 by U+FFFD. A GBK header
+  // then looks like repeated or unknown columns.
+  let garbled = "\u{FFFD}\u{FFFD},\u{FFFD}\u{FFFD}\n1,2\n2,3\n3,5\n"
+  let utf16 = "y\u{0},\u{0}x\u{0}\n1,2\n"
+  for text in [garbled, utf16] {
+    let message = @cli.run(["--data", "d.csv", "--y", "y", "--x", "x"], _ =>
+      text) catch {
+      @cli.Usage(message) => message
+    }
+    inspect(
+      message,
+      content=(
+        #|d.csv is not UTF-8 text; in Excel, save it as "CSV UTF-8 (Comma delimited)"
+      ),
+    )
+  }
+  // Undecodable text in a column the model does not use is harmless.
+  let unused = "y,x,name\n1,2,\u{FFFD}\n2,3,b\n3,5,c\n4,6,\u{FFFD}\n"
+  assert_true(
+    @cli.run(["--data", "d.csv", "--y", "y", "--x", "x"], _ => unused).contains(
+      "Included observations: 4",
+    ),
   )
 }

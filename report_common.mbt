@@ -38,6 +38,34 @@ pub fn fmt_fixed(x : Double, digits : Int32) -> String {
 }
 
 ///|
+/// Formats a table entry: `digits` decimals, or scientific notation such as
+/// `3.012000E-09` for magnitudes that a fixed format would round away
+/// (below `1e-4`) or that would overflow the column (`1e6` and above).
+fn fmt_number(x : Double, digits : Int32) -> String {
+  let magnitude = x.abs()
+  let fits = magnitude == 0.0 || (magnitude >= 1.0e-4 && magnitude < 1.0e6)
+  if fits || x.is_nan() || x.is_inf() {
+    return fmt_fixed(x, digits)
+  }
+  // Two steps keep the power of ten representable for subnormal numbers.
+  let pow10 = (e : Int32) => @math.pow(10.0, e.to_double())
+  let mut exponent = @math.log10(magnitude).floor().to_int()
+  let half = exponent / 2
+  let mantissa = magnitude / pow10(half) / pow10(exponent - half)
+  let mut text = fmt_fixed(mantissa, digits)
+  if text.has_prefix("10.") {
+    exponent = exponent + 1
+    text = fmt_fixed(1.0, digits)
+  }
+  let exponent_digits = exponent.abs().to_string()
+  (if x < 0.0 { "-" } else { "" }) +
+  text +
+  (if exponent < 0 { "E-" } else { "E+" }) +
+  (if exponent_digits.length() < 2 { "0" } else { "" }) +
+  exponent_digits
+}
+
+///|
 let percentage_digits : Int32 = 8
 
 ///|

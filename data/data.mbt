@@ -24,6 +24,22 @@ pub(all) suberror DataError {
 }
 
 ///|
+/// Formats the reason for display: `println("\{error}")`.
+pub impl Show for DataError with fn output(self, logger) {
+  let message = match self {
+    EmptyInput => "the table is empty"
+    RaggedRow(line~, fields~, expected~) =>
+      "line \{line} has \{fields} fields, expected \{expected}"
+    NotNumeric(line~, column~, text~) =>
+      "line \{line}: \"\{text}\" in column \{column} is not a number"
+    DuplicateColumn(name) => "column \{name} appears twice"
+    UnknownColumn(name) => "no column named \{name}"
+    UnterminatedQuote(line~) => "unterminated quote starting on line \{line}"
+  }
+  logger.write_string(message)
+}
+
+///|
 /// Cell texts treated as missing (after trimming spaces) by `parse_csv`.
 ///
 /// ```mbt check

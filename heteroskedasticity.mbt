@@ -1,7 +1,9 @@
 // Heteroskedasticity tests on a fitted OLS model: Breusch-Pagan (Koenker's
 // studentised form by default), White, and Goldfeld-Quandt. Statistics and
 // degrees of freedom follow statsmodels 0.15.0 `het_breuschpagan`,
-// `het_white` and `het_goldfeldquandt`.
+// `het_white` and `het_goldfeldquandt`, except for the one-sided
+// Goldfeld-Quandt p-values: statsmodels swaps the two degrees of freedom there
+// (its `df_fval` and two-sided p-value have them in the right order).
 
 ///|
 /// A Lagrange-multiplier test reported in both its chi-square and F forms.
@@ -172,8 +174,10 @@ pub struct GqTest {
   /// `s2^2 / s1^2`, residual variance of the second subsample over the first.
   fvalue : Double
   pvalue : Double
-  /// Residual degrees of freedom of the first and second subsamples.
+  /// Numerator degrees of freedom of `F(df1, df2)`: the residual degrees of
+  /// freedom of the second subsample.
   df1 : Double
+  /// Denominator degrees of freedom: those of the first subsample.
   df2 : Double
   /// Number of observations in the first subsample.
   split : Int32
@@ -188,7 +192,7 @@ pub struct GqTest {
 /// `sort_by` (a zero-based column of `x`) orders the observations first (stable
 /// sort; without it the data order is used). `split` defaults to `n / 2` and
 /// `drop` to `0`. `alternative` selects `Increasing` (default, `P(F(df1, df2) >
-/// fvalue)` as in statsmodels), `Decreasing`, or `TwoSided`.
+/// fvalue)`), `Decreasing`, or `TwoSided`.
 /// Raises `RegError::Shape` if `sort_by` is out of range or `drop` is negative,
 /// `RegError::TooFewObservations` if either subsample has `<= k` rows, and
 /// `RegError::Collinear` if either subsample is rank-deficient.
@@ -232,16 +236,14 @@ pub fn Ols::goldfeld_quandt(
   let (y2, x2) = self.subsample(order, start2, n)
   let m2 = Ols::fit(y2, x2, self.names)
   let fval = m2.scale() / m1.scale()
-  let df1 = m1.df_resid()
-  let df2 = m2.df_resid()
+  let df1 = m2.df_resid()
+  let df2 = m1.df_resid()
+  let upper = @dist.f_sf(fval, df1, df2)
+  let lower = @dist.f_cdf(fval, df1, df2)
   let pvalue = match alternative {
-    Increasing => @dist.f_sf(fval, df1, df2)
-    Decreasing => @dist.f_sf(1.0 / fval, df2, df1)
-    TwoSided => {
-      let upper = @dist.f_sf(fval, df2, df1)
-      let lower = @dist.f_cdf(fval, df2, df1)
-      2.0 * (if lower < upper { lower } else { upper })
-    }
+    Increasing => upper
+    Decreasing => lower
+    TwoSided => 2.0 * (if lower < upper { lower } else { upper })
   }
   { fvalue: fval, pvalue, df1, df2, split: cut, alternative, }
 }
