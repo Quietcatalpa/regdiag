@@ -537,7 +537,7 @@ The regular test suite holds this accuracy in place with eight ill-conditioned d
 
 ## How it is verified
 
-The library test suite passes on all four MoonBit backends: `wasm-gc`, `js` (Node.js), `wasm` and `native`. CI runs it on each of them on Ubuntu. CLI tests use an injected file reader. Running the `cmd/main` executable and the `examples/wage_influence` example requires a host that provides file access through `moonbitlang/x/fs`.
+The library test suite passes on all four MoonBit backends: `wasm-gc`, `js` (Node.js), `wasm` and `native`. CI runs it on each of them on Ubuntu. The quick start and the tests also run on Windows and on ARM Linux (`native` included). CLI tests use an injected file reader. Running the `cmd/main` executable and the `examples/wage_influence` example requires a host that provides file access through `moonbitlang/x/fs`.
 
 `tools/gen_golden.py` (pinned versions in `tools/requirements.txt`) writes reference values to `testdata/golden/` and `*_golden_gen_test.mbt`, and `tools/gen_csv_golden.py` generates `testdata/golden/csv/records.json` and `data/csv_golden_gen_test.mbt` from Python's `csv` module. All checks below run on each tested backend:
 

@@ -148,7 +148,7 @@ x 的系数约为 1.998377，HC3 标准误约为 0.032741。去掉 `--robust hc3
 
 ## 验证
 
-CI 在 wasm-gc、js、wasm、native 四个后端上各跑一遍完整测试。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
+CI 在 wasm-gc、js、wasm、native 四个后端上各跑一遍完整测试。Windows 和 ARM 架构的 Linux（含 native）上也会跑评审脚本和测试。常规测试直接使用仓库内的参照数据，无须安装 Python。在源码根目录运行以下检查。
 
 ```bash
 moon fmt --check
