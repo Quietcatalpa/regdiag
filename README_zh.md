@@ -8,20 +8,22 @@
 
 用教育年限和工作经验解释工资。样例有 30 条记录，其中一人的工资缺失。程序应保留 29 人，用 HC3 计算标准误，并把有影响的观测映射回原始数据行。
 
-安装 [MoonBit](https://www.moonbitlang.com/download)（用 `moon version --all` 检查，编译器至少为 `moonc v1.0.0-rc1`，本例使用 rc2），下载[仓库源码](https://github.com/Quietcatalpa/regdiag)，进入包含 `moon.mod` 的根目录。首次运行需要能下载依赖，或已有 `moonbitlang/x@0.5.10` 缓存。按所用终端选一条命令运行。
+安装 [MoonBit](https://www.moonbitlang.com/download)（用 `moon version --all` 检查，编译器至少为 `moonc v1.0.0-rc1`，rc2 和 rc3 均已测试），下载[仓库源码](https://github.com/Quietcatalpa/regdiag)，进入包含 `moon.mod` 的根目录。按所用终端选一组命令运行，首次运行需要联网。`moon update` 获取包索引，装好 MoonBit 后运行一次即可。
 
 ```bash
+moon update
 sh examples/quickstart/run.sh
 ```
 
 ```powershell
+moon update
 .\examples\quickstart\run.ps1
 ```
 
 脚本把 [request.txt](examples/quickstart/request.txt) 中的参数传给命令行程序，统一换行符后，逐字比较[预期输出](examples/quickstart/expected_output.txt)。成功时显示 `OK: output matches expected_output.txt`。要查看原始结果，直接运行下方命令。
 
 ```bash
-moon run --frozen cmd/main -- --data examples/quickstart/wage.csv --y wage --x educ,exper --robust hc3
+moon run cmd/main -- --data examples/quickstart/wage.csv --y wage --x educ,exper --robust hc3
 ```
 
 先看 `Included observations: 29`，再看教育年限的系数 0.326255 和 HC3 标准误 0.204014。这里换用 HC3 会改变推断，OLS 系数保持不变。报告标记了第 28 条记录，建议核查数据并比较保留和剔除该观测的结果。
@@ -55,7 +57,7 @@ pkgtype(kind: "executable")
 
 ### 最小示例
 
-将下面的程序保存到 `cmd/main/main.mbt`，在自己的项目根目录运行 `moon run --frozen cmd/main`。
+将下面的程序保存到 `cmd/main/main.mbt`，在自己的项目根目录运行 `moon run cmd/main`。
 
 ```moonbit
 ///|
@@ -115,9 +117,9 @@ HAC 的滞后阶数必须小于完整观测数，设为 0 等价于 HC0。省略
 以下三个例子分别演示异方差与自相关诊断、HAC 推断和已知断点检验。加上 `--json` 可读取结构化结果。
 
 ```bash
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --chow-break 260 --chow-sort educ
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --chow-break 260 --chow-sort educ
 ```
 
 ### CSV 与错误处理
@@ -137,7 +139,7 @@ CSV 须为 UTF-8 编码，首行是列名。中文 Windows 上的 Excel 默认�
 用外生变量 w 和工具变量 z1、z2 预测内生变量 x，再估计 x 对 y 的系数。合成样例包含 10 行，以下命令输出 JSON。
 
 ```bash
-moon run --frozen cmd/main -- --data examples/iv.csv --y y --x w --endog x --instruments z1,z2 --robust hc3 --json
+moon run cmd/main -- --data examples/iv.csv --y y --x w --endog x --instruments z1,z2 --robust hc3 --json
 ```
 
 x 的系数约为 1.998377，HC3 标准误约为 0.032741。去掉 `--robust hc3` 可查看经典标准误。稳健选项改变标准误、检验和区间，系数及第一阶段常规 F 检验保持不变。经典推断使用 t 分布，HC0–HC3 和 HAC 使用渐近正态分布。
@@ -150,11 +152,11 @@ CI 在 wasm-gc、js、wasm、native 四个后端上各跑一遍完整测试。�
 
 ```bash
 moon fmt --check
-moon check --frozen --deny-warn
-moon build --frozen
-moon test --frozen --target wasm-gc
-moon test --frozen --target js
-moon test --frozen --target wasm
+moon check --deny-warn
+moon build
+moon test --target wasm-gc
+moon test --target js
+moon test --target wasm
 ```
 
 [随机对照数据](testdata/golden/random/)覆盖 84 个 OLS、72 个 WLS 和 60 个 2SLS 设计，种子为 20261212。与 statsmodels 0.15.0 和 SciPy 1.15.3 对照，常规数值检查采用相对容差 1e-9 并处理接近零的值，DW 临界值容差为 1e-8。自由度和判定逐项精确比较。

@@ -54,7 +54,7 @@ def stage_module(stage):
     for source in ROOT.glob("*.mbt"):
         if not source.name.endswith(("_test.mbt", "_wbtest.mbt")):
             shutil.copy2(source, stage / source.name)
-    for package in ("data", "dist", "linalg", ".mooncakes"):
+    for package in ("data", "dist", "linalg"):
         shutil.copytree(ROOT / package, stage / package)
     (stage / "bench_bridge.mbt").write_text(BENCH_BRIDGE, encoding="utf-8")
     bench = stage / "cmd" / "auditbench"
@@ -71,7 +71,7 @@ def main():
         stage_module(stage)
         subprocess.run(
             [
-                "moon", "run", "--frozen", "--release", "--target", "js",
+                "moon", "run", "--release", "--target", "js",
                 "--deny-warn", "cmd/auditbench",
             ],
             cwd=stage,

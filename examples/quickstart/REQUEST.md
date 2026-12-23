@@ -13,6 +13,7 @@ response, `educ,exper` as predictors, and `hc3` as the covariance option.
 
 1. Install MoonBit and confirm that `moon version` works in your terminal. This example was
    verified with `moon 0.1.20261207` (2026-12-07). [MoonBit download](https://www.moonbitlang.com/download)
+   On a new installation, run `moon update` once to fetch the package index.
 2. In the `regdiag` repository root, run `sh examples/quickstart/run.sh` on macOS or Linux, or
    `.\examples\quickstart\run.ps1` in PowerShell on Windows. Both scripts read `request.txt` and
    run the command below.
@@ -41,6 +42,7 @@ response, `educ,exper` as predictors, and `hc3` as the covariance option.
 
 1. 安装 MoonBit，在终端运行 `moon version` 确认命令可用。本示例使用 `moon 0.1.20261207`（2026-12-07）验证。
    [MoonBit 下载](https://www.moonbitlang.com/download)
+   新装的 MoonBit 先运行一次 `moon update` 获取包索引。
 2. 在 `regdiag` 仓库根目录运行脚本。macOS 或 Linux 用 `sh examples/quickstart/run.sh`，
    Windows PowerShell 用 `.\examples\quickstart\run.ps1`。脚本读取 `request.txt` 并执行以下命令。
 

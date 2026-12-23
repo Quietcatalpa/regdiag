@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def moon(target):
     proc = subprocess.run(
-        ["moon", "run", "--frozen", "--release", "--target", target, "tools/compare"],
+        ["moon", "run", "--release", "--target", target, "tools/compare"],
         cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True,
     )
     rows = {}

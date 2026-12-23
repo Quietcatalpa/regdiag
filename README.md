@@ -7,13 +7,14 @@ Regression diagnostics for MoonBit: fit OLS, WLS, or 2SLS and get heteroskedasti
 ## Quick start for reviewers / 评审快速上手
 
 1. Install [MoonBit](https://www.moonbitlang.com/download) and run `moon version --all`.
-   Tested with `moon 0.1.20261207` and `moonc v1.0.0-rc2`.
+   Tested with `moonc v1.0.0-rc2` and `v1.0.0-rc3`.
    安装 MoonBit 后核对编译器版本，参赛要求为 `moonc v1.0.0-rc1` 或更高。
-2. Clone the repository / 克隆仓库:
+2. Clone the repository and fetch the package index / 克隆仓库，获取包索引:
 
    ```sh
    git clone https://github.com/Quietcatalpa/regdiag.git
    cd regdiag
+   moon update
    ```
 
 3. Run `sh examples/quickstart/run.sh` or, in Windows PowerShell, `.\examples\quickstart\run.ps1`.
@@ -108,7 +109,7 @@ fn main {
 }
 ```
 
-Run it from your project root with `moon run --frozen cmd/main`. The report starts with:
+Run it from your project root with `moon run cmd/main`. The report starts with:
 
 ```text
 Dependent Variable: y
@@ -186,7 +187,7 @@ Unknown option names and flags supplied in place of values are rejected. Use `--
 The bundled `examples/wage.csv` dataset contains 526 synthetic wage records with three missing cells.
 
 ```bash
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --gq-sort exper --bg-lags 2
 ```
 
 ```text
@@ -236,7 +237,7 @@ Conclusions
 Because Breusch-Pagan and White both reject homoskedasticity (`p = 0.0000`), re-run with `--robust hc3` to switch coefficient inference to HC3 standard errors and the standard normal distribution (the heteroskedasticity conclusions then note that robust HC3 standard errors are already in use):
 
 ```powershell
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --bg-lags 2 --robust hc3 | Select-String '^(Coefficient covariance|Variable |educ |exper )'
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --bg-lags 2 --robust hc3 | Select-String '^(Coefficient covariance|Variable |educ |exper )'
 ```
 
 ```text
@@ -251,7 +252,7 @@ exper                 0.178991      0.054210      3.301816    0.0010      0.0727
 The text report lists up to eight rows with Cook's distance above `4/n` (mapped back to 1-based original CSV data rows via `cc.kept[i] + 1`). To inspect DFBETAS for the most influential observation, run the bundled `examples/wage_influence` program:
 
 ```bash
-moon run --frozen examples/wage_influence
+moon run examples/wage_influence
 ```
 
 ```text
@@ -277,7 +278,7 @@ DFBETAS at that row (2/sqrt(n) = 0.087454)
 Use `--chow-break N` to test whether all OLS coefficients are equal before and after `N` complete observations (in fitted row order, or sorted in stable ascending order by `--chow-sort VAR` from `--x`). Each segment must have more observations than coefficients and full column rank. The test uses classical pooled-variance F even when the coefficient table uses robust covariance, and raises a usage error with WLS or 2SLS.
 
 ```bash
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --chow-break 260 --chow-sort educ
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --chow-break 260 --chow-sort educ
 ```
 
 ```text
@@ -293,7 +294,7 @@ With `--json`, the top-level `chow` object provides `split`, `sort_by` (variable
 Use `--robust hac` with OLS, WLS or 2SLS. Observations are ordered as in the complete-case sample (missing rows are skipped). `--hac-lags N` accepts `0 <= N < n` (`0` equals HC0); when omitted, the lag count defaults to `floor(4 * (n / 100)^(2 / 9))` as in statsmodels' `cov_hac`. Inference uses Bartlett weights, `use_correction=False`, `use_t=False`, and the standard normal distribution.
 
 ```bash
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --robust hac --hac-lags 4
 ```
 
 ```text
@@ -312,7 +313,7 @@ expersq              -0.003451      0.001407     -2.452720    0.0142     -0.0062
 Use `--weights VAR` to fit WLS with finite, strictly positive precision weights. Rows missing the response, a predictor, or the weight are dropped and counted in the text report. With `HC0`–`HC3` or `HAC`, coefficient tests use the standard normal distribution and the overall F is a Wald F (omitted in text and `null` in JSON when undefined, e.g., intercept-only or implicit-intercept robust models).
 
 ```bash
-moon run --frozen cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --weights educ --robust hc3 --alpha 0.10
+moon run cmd/main -- --data examples/wage.csv --y wage --x educ,exper,expersq --weights educ --robust hc3 --alpha 0.10
 ```
 
 ```text
@@ -364,7 +365,7 @@ fn main {
 }
 ```
 
-Run `moon run --frozen cmd/main`. The report starts with:
+Run `moon run cmd/main`. The report starts with:
 
 ```text
 Dependent Variable: y
@@ -384,7 +385,7 @@ The point estimates, first-stage R² and conventional excluded-instrument F test
 stay fixed. The first-stage warning at F < 10 is a heuristic.
 
 ```sh
-moon run --frozen cmd/main -- --data examples/iv.csv --y y --x w --endog x --instruments z1,z2 --robust hc3 --json
+moon run cmd/main -- --data examples/iv.csv --y y --x w --endog x --instruments z1,z2 --robust hc3 --json
 ```
 
 On this synthetic sample, the coefficient of x is 1.998377 and its HC3 standard
@@ -400,7 +401,7 @@ kernel to the same structural scores in complete-case row order.
 [Tests](iv_test.mbt) compare the full covariance matrices with independent
 SVD calculations and check the X = Z special case against OLS.
 
-In the library API, `exog` lists exogenous regressors, `endog` lists endogenous regressors, and `instruments` lists excluded instruments. Exogenous regressors are included in both stages automatically. Replace `cmd/main/main.mbt` with this program and run `moon run --frozen cmd/main`:
+In the library API, `exog` lists exogenous regressors, `endog` lists endogenous regressors, and `instruments` lists excluded instruments. Exogenous regressors are included in both stages automatically. Replace `cmd/main/main.mbt` with this program and run `moon run cmd/main`:
 
 ```moonbit
 ///|
@@ -467,7 +468,7 @@ First stage
 | `WeightError` | `regdiag` | WLS weight vector length mismatch (`WeightLength`) or nonpositive/nonfinite weight (`InvalidWeight`) |
 | `CliError` | `cli` | Invalid flags, unreadable file, CSV error, or unestimable model (`Usage(msg)`) |
 
-Catch errors in your entry point to display their details. For this CSV-only example, replace the `@regdiag` import in `cmd/main/moon.pkg` with `"moonbitlang/core/debug",` and keep the `@data` import. Run this `cmd/main/main.mbt` with `moon run --frozen cmd/main`:
+Catch errors in your entry point to display their details. For this CSV-only example, replace the `@regdiag` import in `cmd/main/moon.pkg` with `"moonbitlang/core/debug",` and keep the `@data` import. Run this `cmd/main/main.mbt` with `moon run cmd/main`:
 
 ```moonbit
 ///|
@@ -553,7 +554,7 @@ The library test suite passes on all four MoonBit backends: `wasm-gc`, `js` (Nod
 * **Coefficient confidence intervals** — 159 fit, covariance, and alpha combinations (`0.01`, `0.05`, `0.10`) across OLS, WLS, and 2SLS within a relative `1e-9`.
 * **Ill-conditioned designs** — coefficients, classical and HC3 standard errors of eight designs against exact rational arithmetic, each number within a relative tolerance between `1e-11` (Longley) and `1e-4` (Wampler5, whose coefficients are 1 under noise of order `1e7`).
 * **Durbin-Watson bounds** — against SciPy (`quad` + `brentq`, one eigenvalue at a time) for `n` from 15 to 50,000, the published Savin-White table, and the direct eigenvalue sum.
-* **Random differential tests** — 216 generated cases from NumPy's PCG64 generator with seed `20261212` run as part of `moon test --frozen`. The suite covers 84 OLS, 72 WLS, and 60 2SLS designs with 18–64 observations, 1–6 coefficients, with and without intercepts, and varied collinearity, heteroskedasticity, and serial correlation.
+* **Random differential tests** — 216 generated cases from NumPy's PCG64 generator with seed `20261212` run as part of `moon test`. The suite covers 84 OLS, 72 WLS, and 60 2SLS designs with 18–64 observations, 1–6 coefficients, with and without intercepts, and varied collinearity, heteroskedasticity, and serial correlation.
   * Every OLS and WLS design checks NonRobust, HC0–HC3, and Bartlett HAC with a sampled lag from 0–8, including full covariance matrices, coefficient inference, and overall F tests. The 2SLS cases check classical structural inference and first-stage statistics with one or two endogenous regressors and just- or over-identified designs. Confidence levels are sampled at 90%, 95%, and 99%.
   * OLS cases check Wald F, Breusch-Godfrey, Goldfeld-Quandt in all three directions (one-sided p-values from SciPy, see [below](#where-the-numbers-differ-from-statsmodels)), Chow, Ramsey RESET, Jarque-Bera, VIF, and per-observation influence. Designs with intercepts also check both Breusch-Pagan variants, White, and the exact Durbin-Watson bounds via SciPy. The Durbin-Watson statistic is checked in every OLS case.
   * The suite uses the existing `1e-9` relative tolerance and near-zero vector floor, and `1e-8` for exact Durbin-Watson bounds. Degrees of freedom, counts, and decisions are checked exactly. For one-predictor designs without an intercept, regdiag returns VIF 1, the value for an empty auxiliary model, which statsmodels does not evaluate. The random DFBETAS fixtures use the statsmodels SVD pseudoinverse to compute the coefficient changes directly and statsmodels leave-one-out estimates for the residual variances. This avoids cancellation when statsmodels subtracts nearly equal coefficients in its DFBETAS property.
@@ -561,9 +562,10 @@ The library test suite passes on all four MoonBit backends: `wasm-gc`, `js` (Nod
 ```bash
 python -m pip install -r tools/requirements.txt   # only to regenerate golden data
 python tools/gen_golden.py
-moon test --frozen --target wasm-gc
-moon test --frozen --target js
-moon test --frozen --target wasm
+moon fmt
+moon test --target wasm-gc
+moon test --target js
+moon test --target wasm
 ```
 
 ### Coverage
@@ -571,8 +573,8 @@ moon test --frozen --target wasm
 Measure line coverage across the core library packages with:
 
 ```bash
-moon test --enable-coverage --frozen
-moon coverage analyze --frozen
+moon test --enable-coverage
+moon coverage analyze
 moon coverage report
 ```
 
@@ -611,7 +613,7 @@ This is a comparison of the whole battery, not just fitting.
 
 The report scans the fitted rows once, counts distances greater than `4/n`, and keeps the first eight matching rows for display (`O(n)` time, `O(1)` extra space). `Ols::influence()` provides the complete per-observation diagnostics.
 
-Run `python tools/bench_cooks.py` with Moon and Node on `PATH` after fetching dependencies (`moon run --frozen --release --target js --deny-warn cmd/auditbench`). On Windows x64 with Moon 0.1.20261207 and Node 24.15.0, all 11,000 Cook's distance bit patterns matched between the former full-`influence()` path and the single-pass screen (median ms/call over nine alternating groups after warm-up):
+Run `python tools/bench_cooks.py` with Moon and Node on `PATH` (it runs `moon run --release --target js --deny-warn cmd/auditbench` in a temporary copy). On Windows x64 with Moon 0.1.20261207 and Node 24.15.0, all 11,000 Cook's distance bit patterns matched between the former full-`influence()` path and the single-pass screen (median ms/call over nine alternating groups after warm-up):
 
 | n | k | Hits | Former median (ms/call) | Current median (ms/call) |
 | ---: | ---: | ---: | ---: | ---: |
