@@ -66,7 +66,7 @@ Declare the dependency in your `moon.mod` (merge this entry into any existing `i
 
 ```moonbit
 import {
-  "Quietcatalpa/regdiag@0.4.0",
+  "Quietcatalpa/regdiag@0.4.1",
 }
 ```
 
