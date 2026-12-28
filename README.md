@@ -598,16 +598,17 @@ tolerance before the script prints a row.
 
 | n | k | statsmodels (ms) | wasm-gc (ms) | JS (ms) |
 |---:|---:|---:|---:|---:|
-| 1000 | 5 | 8.8948 | 5.1240 | 12.3768 |
-| 1000 | 10 | 14.8190 | 22.9889 | 47.8722 |
-| 10000 | 5 | 32.1941 | 48.2594 | 101.8827 |
-| 10000 | 10 | 93.4037 | 239.0122 | 530.4574 |
-| 100000 | 5 | 336.4147 | 795.5696 | 1395.9174 |
-| 100000 | 10 | 1427.0230 | 5787.0353 | 9180.4718 |
+| 1000 | 5 | 8.3317 | 3.4682 | 8.6010 |
+| 1000 | 10 | 17.7038 | 6.5933 | 28.8916 |
+| 10000 | 5 | 37.7865 | 30.1598 | 68.7739 |
+| 10000 | 10 | 129.0427 | 98.8865 | 242.0142 |
+| 100000 | 5 | 403.9591 | 287.9513 | 713.5767 |
+| 100000 | 10 | 1498.5149 | 1491.4285 | 2600.9986 |
 
-The smallest design ran faster on wasm-gc than in Python here. At 100,000 rows
-and 10 columns the Python reference took about a quarter of the wasm-gc time.
-This is a comparison of the whole battery, not just fitting.
+In this run wasm-gc was no slower than statsmodels at any size. On the larger
+designs the two are close enough that the order can change from run to run.
+JS took up to about twice as long as Python. This is a comparison of the whole
+battery, not just fitting.
 
 ## Cook's distance screening benchmark
 

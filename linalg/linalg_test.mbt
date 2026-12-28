@@ -113,6 +113,65 @@ test "thin Q has orthonormal columns and reproduces X" {
 }
 
 ///|
+/// The textbook factorisation, one column at a time. Its upper triangle is R.
+fn column_by_column_qr(x : @linalg.Mat) -> @linalg.Mat {
+  let a = x.copy()
+  for k in 0..<x.cols {
+    let mut norm2 = 0.0
+    for i in k..<x.rows {
+      norm2 = norm2 + a.at(i, k) * a.at(i, k)
+    }
+    let v = a.column(k)
+    v[k] = if v[k] > 0.0 { v[k] + norm2.sqrt() } else { v[k] - norm2.sqrt() }
+    let mut vv = 0.0
+    for i in k..<x.rows {
+      vv = vv + v[i] * v[i]
+    }
+    for j in k..<x.cols {
+      let mut s = 0.0
+      for i in k..<x.rows {
+        s = s + v[i] * a.at(i, j)
+      }
+      s = s * (2.0 / vv)
+      for i in k..<x.rows {
+        a.set(i, j, a.at(i, j) - s * v[i])
+      }
+    }
+  }
+  a
+}
+
+///|
+test "QR row sweeps give the same bits as column-by-column loops" {
+  let x = @linalg.Mat::zeros(60, 7)
+  let mut state : Int64 = 20261228
+  for i in 0..<60 {
+    for j in 0..<7 {
+      state = state * 48271 % 2147483647
+      x.set(i, j, state.to_double() / 2147483647.0 - 0.5)
+    }
+  }
+  let qr = @linalg.Qr::new(x)
+  let expected = column_by_column_qr(x)
+  for i in 0..<7 {
+    for j in i..<7 {
+      assert_eq(
+        qr.r.at(i, j).reinterpret_as_int64(),
+        expected.at(i, j).reinterpret_as_int64(),
+      )
+    }
+  }
+  // thin_q skips the reflectors that leave a unit vector unchanged.
+  let q = qr.thin_q()
+  for j in 0..<7 {
+    let e = FixedArray::make(60, 0.0)
+    e[j] = 1.0
+    qr.apply_q(e)
+    assert_eq(q.column(j), e)
+  }
+}
+
+///|
 test "symmetric eigenvalues" {
   let a = @linalg.Mat::from_rows([
     [2.0, 1.0, 0.0],

@@ -78,7 +78,7 @@ pub fn Ols::breusch_godfrey(
   }
   let names = Array::makei(cols.length(), j => "c\{j}")
   let x = @linalg.Mat::from_columns(cols) catch { _ => panic() }
-  let aux = Ols::fit(self.resid, x, names)
+  let aux = fit_ols(self.resid, x, names, leverages=false)
   let lm = n.to_double() * aux.rsquared()
   let (f, fp) = aux.wald_f(Array::makei(p, j => first_lag + j), NonRobust)
   {

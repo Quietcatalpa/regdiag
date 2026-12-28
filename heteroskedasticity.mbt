@@ -38,7 +38,7 @@ fn fit_auxiliary_checked(
           "unexpected rank deficiency at auxiliary design column \{j}",
         )
     }
-    try Ols::fit(y, x, names) catch {
+    try fit_ols(y, x, names, leverages=false) catch {
       Collinear(name) => {
         guard names.search(name) is Some(j) else {
           raise Shape("unknown collinear auxiliary regressor \{name}")
@@ -232,9 +232,9 @@ pub fn Ols::goldfeld_quandt(
   }
   let start2 = cut + drop
   let (y1, x1) = self.subsample(order, 0, cut)
-  let m1 = Ols::fit(y1, x1, self.names)
+  let m1 = fit_ols(y1, x1, self.names, leverages=false)
   let (y2, x2) = self.subsample(order, start2, n)
-  let m2 = Ols::fit(y2, x2, self.names)
+  let m2 = fit_ols(y2, x2, self.names, leverages=false)
   let fval = m2.scale() / m1.scale()
   let df1 = m2.df_resid()
   let df2 = m1.df_resid()

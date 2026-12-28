@@ -121,6 +121,19 @@ pub fn Ols::fit(
   x : @linalg.Mat,
   names : Array[String],
 ) -> Ols raise RegError {
+  fit_ols(y, x, names, leverages=true)
+}
+
+///|
+/// `Ols::fit`, or with `leverages=false` the same fit with an empty `leverage`.
+/// The tests that run auxiliary regressions need only their sums of squares and
+/// coefficients, and the leverages cost about as much as the fit itself.
+fn fit_ols(
+  y : FixedArray[Double],
+  x : @linalg.Mat,
+  names : Array[String],
+  leverages~ : Bool,
+) -> Ols raise RegError {
   let n = x.rows
   let k = x.cols
   if y.length() != n {
@@ -136,14 +149,18 @@ pub fn Ols::fit(
   let params = qr.solve(y)
   let fitted = x.mul_vec(params) catch { _ => panic() }
   let resid = FixedArray::makei(n, i => y[i] - fitted[i])
-  let q = qr.thin_q()
-  let leverage = FixedArray::makei(n, i => {
-    let mut s = 0.0
-    for j in 0..<k {
-      s = s + q.at(i, j) * q.at(i, j)
-    }
-    s
-  })
+  let leverage = if leverages {
+    let q = qr.thin_q()
+    FixedArray::makei(n, i => {
+      let mut s = 0.0
+      for j in 0..<k {
+        s = s + q.at(i, j) * q.at(i, j)
+      }
+      s
+    })
+  } else {
+    []
+  }
   let (ssr, centered_tss, uncentered_tss) = regression_sums(y, resid)
   let has_intercept = has_constant_column(x)
   {

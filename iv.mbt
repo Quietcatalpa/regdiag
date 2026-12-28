@@ -187,7 +187,7 @@ fn iv_first_stage(
   let zn = Array::makei(z.cols, j => "z\{j}")
   let stages : Array[FirstStage] = []
   for j in endog {
-    let fs = Ols::fit(x.column(j), z, zn)
+    let fs = fit_ols(x.column(j), z, zn, leverages=false)
     let (f, p) = fs.wald_f(excluded, NonRobust)
     stages.push({
       variable: names[j],

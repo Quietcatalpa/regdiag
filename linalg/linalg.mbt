@@ -92,14 +92,16 @@ pub fn Mat::from_columns(
 ) -> Mat raise LinalgError {
   let c = cols.length()
   let r = if c == 0 { 0 } else { cols[0].length() }
-  let m = Mat::zeros(r, c)
   for j in 0..<c {
     if cols[j].length() != r {
       raise BadShape(
         "column \{j} has \{cols[j].length()} entries, expected \{r}",
       )
     }
-    for i in 0..<r {
+  }
+  let m = Mat::zeros(r, c)
+  for i in 0..<r {
+    for j in 0..<c {
       m.data[i * c + j] = cols[j][i]
     }
   }
@@ -277,8 +279,9 @@ pub struct Qr {
   rows : Int32
   /// Number of columns of the factorised matrix.
   cols : Int32
-  /// Householder vectors, column `k` holds `v_k` in rows `k..<rows`.
-  priv v : Mat
+  /// Householder vectors, one after the other: `v_k` is zero above row `k` and
+  /// its entry for row `i` is `v[k * rows + i]`.
+  priv v : FixedArray[Double]
   /// `beta_k = 2 / (v_k' v_k)` (zero when the column was already reduced).
   priv beta : FixedArray[Double]
   /// `cols x cols` upper-triangular factor `R`.
@@ -311,75 +314,97 @@ pub fn Qr::new(x : Mat) -> Qr raise LinalgError {
   if m < n {
     raise BadShape("\{m} observations for \{n} coefficients")
   }
-  let a = x.copy()
-  let v = Mat::zeros(m, n)
+  // The loops over `a` go row by row, the order it is stored in. A tall design
+  // does not fit in the cache, and going down one column at a time would miss
+  // it on nearly every entry.
+  let a = x.data.copy()
+  let v = FixedArray::make(m * n, 0.0)
   let beta = FixedArray::make(n, 0.0)
   let col_norm = FixedArray::make(n, 0.0)
-  for j in 0..<n {
-    let mut s = 0.0
-    for i in 0..<m {
-      s = s + a.at(i, j) * a.at(i, j)
+  for i in 0..<m {
+    for j in 0..<n {
+      let e = a[i * n + j]
+      col_norm[j] = col_norm[j] + e * e
     }
-    col_norm[j] = s.sqrt()
   }
+  for j in 0..<n {
+    col_norm[j] = col_norm[j].sqrt()
+  }
+  let s = FixedArray::make(n, 0.0)
   for k in 0..<n {
     // Householder vector for a[k.., k]
+    let vk = k * m
     let mut norm2 = 0.0
     for i in k..<m {
-      norm2 = norm2 + a.at(i, k) * a.at(i, k)
+      let e = a[i * n + k]
+      v[vk + i] = e
+      norm2 = norm2 + e * e
     }
     let norm = norm2.sqrt()
     if norm > 0.0 {
-      let alpha = if a.at(k, k) > 0.0 { -norm } else { norm }
-      for i in k..<m {
-        v.set(i, k, a.at(i, k))
-      }
-      v.set(k, k, a.at(k, k) - alpha)
+      let pivot = a[k * n + k]
+      v[vk + k] = pivot - (if pivot > 0.0 { -norm } else { norm })
       let mut vv = 0.0
       for i in k..<m {
-        vv = vv + v.at(i, k) * v.at(i, k)
+        vv = vv + v[vk + i] * v[vk + i]
       }
       if vv > 0.0 {
         beta[k] = 2.0 / vv
+        // a -= v_k s' with s = beta_k a' v_k
         for j in k..<n {
-          let mut s = 0.0
-          for i in k..<m {
-            s = s + v.at(i, k) * a.at(i, j)
+          s[j] = 0.0
+        }
+        for i in k..<m {
+          let vi = v[vk + i]
+          for j in k..<n {
+            s[j] = s[j] + vi * a[i * n + j]
           }
-          s = s * beta[k]
-          for i in k..<m {
-            a.set(i, j, a.at(i, j) - s * v.at(i, k))
+        }
+        for j in k..<n {
+          s[j] = s[j] * beta[k]
+        }
+        for i in k..<m {
+          let vi = v[vk + i]
+          for j in k..<n {
+            a[i * n + j] = a[i * n + j] - s[j] * vi
           }
         }
       }
     }
-    if a.at(k, k).abs() <= rank_tolerance * col_norm[k] || col_norm[k] == 0.0 {
+    if a[k * n + k].abs() <= rank_tolerance * col_norm[k] || col_norm[k] == 0.0 {
       raise RankDeficient(k)
     }
   }
   let r = Mat::zeros(n, n)
   for i in 0..<n {
     for j in i..<n {
-      r.set(i, j, a.at(i, j))
+      r.set(i, j, a[i * n + j])
     }
   }
   { rows: m, cols: n, v, beta, r, }
 }
 
 ///|
+/// Applies reflector `k` to `y`: `y -= beta_k (v_k' y) v_k`.
+fn Qr::reflect(self : Qr, k : Int32, y : FixedArray[Double]) -> Unit {
+  if self.beta[k] != 0.0 {
+    let vk = k * self.rows
+    let mut s = 0.0
+    for i in k..<self.rows {
+      s = s + self.v[vk + i] * y[i]
+    }
+    s = s * self.beta[k]
+    for i in k..<self.rows {
+      y[i] = y[i] - s * self.v[vk + i]
+    }
+  }
+}
+
+///|
 /// Overwrites `y` (length `rows`) with `Q' y`.
 pub fn Qr::apply_qt(self : Qr, y : FixedArray[Double]) -> Unit {
   for k in 0..<self.cols {
-    if self.beta[k] != 0.0 {
-      let mut s = 0.0
-      for i in k..<self.rows {
-        s = s + self.v.at(i, k) * y[i]
-      }
-      s = s * self.beta[k]
-      for i in k..<self.rows {
-        y[i] = y[i] - s * self.v.at(i, k)
-      }
-    }
+    self.reflect(k, y)
   }
 }
 
@@ -387,16 +412,7 @@ pub fn Qr::apply_qt(self : Qr, y : FixedArray[Double]) -> Unit {
 /// Overwrites `y` (length `rows`) with `Q y`.
 pub fn Qr::apply_q(self : Qr, y : FixedArray[Double]) -> Unit {
   for k = self.cols - 1; k >= 0; k = k - 1 {
-    if self.beta[k] != 0.0 {
-      let mut s = 0.0
-      for i in k..<self.rows {
-        s = s + self.v.at(i, k) * y[i]
-      }
-      s = s * self.beta[k]
-      for i in k..<self.rows {
-        y[i] = y[i] - s * self.v.at(i, k)
-      }
-    }
+    self.reflect(k, y)
   }
 }
 
@@ -417,7 +433,10 @@ pub fn Qr::thin_q(self : Qr) -> Mat {
   for j in 0..<self.cols {
     let e = FixedArray::make(self.rows, 0.0)
     e[j] = 1.0
-    self.apply_q(e)
+    // Reflectors after `j` only touch rows below `j`, where `e` is still zero.
+    for k = j; k >= 0; k = k - 1 {
+      self.reflect(k, e)
+    }
     for i in 0..<self.rows {
       q.set(i, j, e[i])
     }

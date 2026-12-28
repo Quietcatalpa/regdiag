@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The QR factorisation goes through the design matrix row by row, and auxiliary regressions skip the leverages they never used. Every result is bit for bit the same. On 100,000 rows and 10 columns the full set of diagnostics takes 1.5 s on wasm-gc instead of 5.8 s, and 2.6 s on JS instead of 9.2 s.
+
 ### Added
 
 - CI also runs the quick start, the reviewer script and the tests on Windows and on ARM Linux, native backend included.
