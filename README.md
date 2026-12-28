@@ -141,6 +141,7 @@ Pass `rows=cases.kept` to report influential observations by their original CSV 
 - [Cook's distance screening benchmark](#cooks-distance-screening-benchmark)
 - [Scope and differences from statsmodels](#scope-and-differences-from-statsmodels)
 - [Development notes, references, and license](#development-notes-references-and-license)
+  - [Third-party projects](#third-party-projects)
 
 ## API at a glance
 
@@ -647,17 +648,28 @@ Run `python tools/bench_cooks.py` with Moon and Node on `PATH` (it runs `moon ru
 
 AI tools were used to help write code, tests, and documentation. The choice of tests, the decision to follow statsmodels' definitions, the closed-form influence measures, the exact Durbin-Watson bounds, and the verification method are the author's, and every result is checked by the tests above.
 
+### Third-party projects
+
+This is an independent implementation. No source code is copied from the projects below.
+
+| Project | License | Used for |
+|---|---|---|
+| [statsmodels 0.15.0](https://github.com/statsmodels/statsmodels/tree/v0.15.0) | [BSD-3-Clause](https://github.com/statsmodels/statsmodels/blob/v0.15.0/LICENSE.txt) | Definitions and defaults to match (`OLS`, `WLS` and its HC covariance, `cov_hac`, `conf_int`, the diagnostic tests), the reference results in `testdata/golden/`, and the public-domain `longley` data |
+| [SciPy 1.15.3](https://github.com/scipy/scipy/tree/v1.15.3) | [BSD-3-Clause](https://github.com/scipy/scipy/blob/v1.15.3/LICENSE.txt) | Reference values and quantiles of the distributions |
+| [NumPy 2.2.6](https://github.com/numpy/numpy/tree/v2.2.6) | [BSD-3-Clause](https://github.com/numpy/numpy/blob/v2.2.6/LICENSE.txt) | Seeded synthetic data (`Generator` with `PCG64`) in `testdata/golden/random/` |
+| [Python `csv`](https://docs.python.org/3/library/csv.html) | [PSF-2.0](https://docs.python.org/3/license.html) | Record splitting to compare with, in `tools/gen_csv_golden.py` |
+| [QUADPACK `qk15`](https://www.netlib.org/quadpack/) | public domain | Nodes and weights of the Gauss–Kronrod rule in `dw_bounds.mbt` |
+| [MoonBit core](https://github.com/moonbitlang/core), [`moonbitlang/x` 0.5.10](https://mooncakes.io/docs/moonbitlang/x) | [Apache-2.0](https://github.com/moonbitlang/core/blob/main/LICENSE) | Run-time dependencies |
+
+`examples/wage.csv`, `examples/quickstart/wage.csv`, the inline CSV examples and the synthetic fixtures were made for this project and share its MIT license.
+
 ### References
 
-* statsmodels 0.15.0 — reference implementation for the golden tests (BSD-3-Clause); SciPy 1.15.3 for distributions (BSD-3-Clause). No code is copied.
-* NumPy 2.2.6 `Generator` with `PCG64` (BSD-3-Clause) — seeded synthetic data in `testdata/golden/random/` (MIT).
-* statsmodels 0.15.0 `statsmodels.regression.linear_model.WLS` and `RegressionResults` — references for square-root weighting, HC covariance on the weighted design, and R² (BSD-3-Clause). `examples/wage.csv`, `examples/quickstart/wage.csv`, the inline CSV examples, and the synthetic fixtures are distributed under this project's MIT license.
-* statsmodels 0.15.0 `LikelihoodModelResults.conf_int` (`use_t` defaults) and SciPy 1.15.3 `scipy.stats.t.isf` / `norm.isf` (BSD-3-Clause).
 * J. M. Wooldridge, *Introductory Econometrics: A Modern Approach* — OLS, robust inference, 2SLS.
 * J. G. MacKinnon, H. White (1985), "Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties", *Journal of Econometrics* 29 — HC1–HC3.
 * T. S. Breusch, A. R. Pagan (1979); R. Koenker (1981) — Breusch-Pagan test and its studentised form.
 * H. White (1980), "A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity", *Econometrica* 48.
-* W. K. Newey, K. D. West (1987), "A Simple, Positive Semi-definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix," *Econometrica* 55(3), 703–708 (© The Econometric Society; [DOI](https://doi.org/10.2307/1913610)); statsmodels 0.15.0 `cov_hac` bandwidth and `get_robustcov_results` defaults (BSD-3-Clause).
+* W. K. Newey, K. D. West (1987), "A Simple, Positive Semi-definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix," *Econometrica* 55(3), 703–708 (© The Econometric Society; [DOI](https://doi.org/10.2307/1913610)).
 * S. M. Goldfeld, R. E. Quandt (1965), "Some tests for homoscedasticity", *JASA* 60.
 * G. C. Chow (1960), "Tests of Equality Between Sets of Coefficients in Two Linear Regressions," *Econometrica* 28(3), 591–605 (© The Econometric Society; [DOI](https://doi.org/10.2307/1910133)).
 * J. Durbin, G. S. Watson (1950, 1951), *Biometrika*; N. E. Savin, K. J. White (1977), *Econometrica* 45 — tables; J. P. Imhof (1961), *Biometrika* 48.
@@ -669,8 +681,8 @@ AI tools were used to help write code, tests, and documentation. The choice of t
 * J. W. Longley (1967), "An Appraisal of Least Squares Programs for the Electronic Computer from the Point of View of the User", *JASA* 62, 819–841 — employment data in `testdata/golden/exact/` and `exact_golden_gen_test.mbt`, public domain, taken from the `longley` data set of statsmodels.
 * R. H. Wampler (1970), "A Report on the Accuracy of Some Widely Used Least Squares Computer Programs", *JASA* 65, 549–565 — the polynomial test problems and their noise vector, generated in `tools/gen_exact_golden.py`. The other ill-conditioned designs there are synthetic and MIT licensed.
 * NIST Statistical Reference Datasets — certified values, read from [nist.gov](https://www.itl.nist.gov/div898/strd/) by `tools/nist_strd.py` and not included in the repository.
-* QUADPACK `qk15` (Piessens, de Doncker-Kapenga, Überhuber and Kahaner 1983, public domain) — nodes and weights of the Gauss–Kronrod rule.
-* IETF RFC 4180 and Python Software Foundation standard library `csv` module (PSF-2.0) — reference specification and `tools/gen_csv_golden.py` comparison for CSV record splitting and `testdata/golden/csv/records.json` (MIT).
+* R. Piessens, E. de Doncker-Kapenga, C. W. Überhuber, D. K. Kahaner (1983), *QUADPACK* — the Gauss–Kronrod rule.
+* IETF [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) — the CSV format.
 
 ### License
 

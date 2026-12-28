@@ -208,4 +208,17 @@ mooncakes 上的 [`moonbitstack/moonstat`](https://mooncakes.io/docs/moonbitstac
 
 暂不支持面板固定效应、聚类标准误、非线性模型或 ARIMA 等时间序列模型。
 
-实现及示例使用 [MIT 许可证](LICENSE)。算法与验证依据包括 Newey 与 West（1987）、Imhof（1961）、Savin 与 White（1977）及 statsmodels、SciPy。详见[文献、数据来源及开发说明](README.md#development-notes-references-and-license)。
+实现及示例使用 [MIT 许可证](LICENSE)。算法依据包括 Newey 与 West（1987）、Imhof（1961）、Savin 与 White（1977），完整[文献、数据来源及开发说明](README.md#development-notes-references-and-license)见英文版。
+
+## 第三方项目与许可证
+
+本项目独立实现，没有复制下列项目的源代码。
+
+| 项目 | 许可证 | 用途 |
+|---|---|---|
+| [statsmodels 0.15.0](https://github.com/statsmodels/statsmodels/tree/v0.15.0) | [BSD-3-Clause](https://github.com/statsmodels/statsmodels/blob/v0.15.0/LICENSE.txt) | 统计量的定义和默认设置、`testdata/golden/` 里的参照结果，以及公有领域的 `longley` 数据 |
+| [SciPy 1.15.3](https://github.com/scipy/scipy/tree/v1.15.3) | [BSD-3-Clause](https://github.com/scipy/scipy/blob/v1.15.3/LICENSE.txt) | 各分布的参照值和分位数 |
+| [NumPy 2.2.6](https://github.com/numpy/numpy/tree/v2.2.6) | [BSD-3-Clause](https://github.com/numpy/numpy/blob/v2.2.6/LICENSE.txt) | 用固定种子生成合成数据 |
+| [Python `csv`](https://docs.python.org/3/library/csv.html) | [PSF-2.0](https://docs.python.org/3/license.html) | 对照 CSV 的记录切分 |
+| [QUADPACK `qk15`](https://www.netlib.org/quadpack/) | 公有领域 | `dw_bounds.mbt` 中 Gauss–Kronrod 公式的节点和权重 |
+| [MoonBit core](https://github.com/moonbitlang/core)、[`moonbitlang/x` 0.5.10](https://mooncakes.io/docs/moonbitlang/x) | [Apache-2.0](https://github.com/moonbitlang/core/blob/main/LICENSE) | 运行时依赖 |
